@@ -1,0 +1,9 @@
+Crypto-TA is a charting and technical-analysis information app. It does not trade, hold, send or receive cryptocurrency, has no wallet, no exchange connection, no accounts or login, no in-app purchases and no ads, so no demo account is needed.
+
+Market data is read from the public Coinbase and CoinGecko APIs.
+
+Background mode (fetch): used only to check the user's own price alerts and refresh the coin list, then post a local notification when an alert's price is crossed. Notification permission is requested only when the user sets their first alert (Market Cap tab, long-press a coin).
+
+Analytics: Firebase Analytics and Crashlytics collect anonymous usage events and crash reports. The advertising identifier is not used (Firebase is built without IDFA support) and the app does not track users.
+
+Backtests run on past prices shown on the chart and are labelled as not predicting future results.

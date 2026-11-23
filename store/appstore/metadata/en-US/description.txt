@@ -1,0 +1,26 @@
+Crypto prices move fast, and a chart you can't read only makes you anxious. Crypto-TA shows you what the price has been doing so you can make up your own mind.
+
+READ THE CHART
+Pick a coin and a time period, then add the indicators you trust. More than 50 are built in, and you can change each one's settings and colors.
+• Candlestick charts for hundreds of coins, priced in USD, BTC or ETH, with live price updates
+• 13 time periods, from 1 minute to 1 week
+• Drag to pan, pinch to zoom, and long-press for a crosshair that shows exact values
+• Trend: SMA, EMA and other moving averages, EMA ribbon, Ichimoku Cloud, Parabolic SAR, ZigZag
+• Momentum: RSI, MACD, Stochastic, CCI, Williams %R, Awesome Oscillator, Rate of Change
+• Volatility: Bollinger Bands, Keltner Channel, Chandelier Exit, Standard Deviation
+• Volume: Volume bars, On Balance Volume, Chaikin Money Flow, Accumulation/Distribution
+• Levels: Pivot Points, DeMark Pivots, Fibonacci reversal levels
+• Works on iPhone and iPad, in portrait or landscape
+
+TEST AN IDEA ON PAST PRICES
+If you wonder whether a MACD cross would have worked on this chart, one tap runs six strategies against the candles on screen. Each is ranked against buy and hold, with its profit, drawdown and win rate. You can show the buy and sell points on the chart to see where a strategy went right or wrong.
+
+PRICE ALERTS AND THE MARKET
+Set a price alert and put your phone down. Crypto-TA checks prices in the background and sends a notification once the coin has crossed your price. iOS decides how often background checks run, so an alert can arrive some minutes after the price moves. The market cap tab lists the top coins with their 24-hour and 7-day trends, and your favorites stay at the top.
+
+YOUR DATA
+You don't need an account, and the app has no ads. Your settings, favorites and alerts stay on your device. The app sends usage statistics and crash reports, with no account or name attached, so we can find and fix problems.
+
+Market data comes from Coinbase and CoinGecko.
+
+Crypto-TA is an information tool. It does not provide financial advice and does not buy, sell or hold any assets. Backtests use past prices, exclude fees, and do not predict future results.

@@ -1,0 +1,1 @@
+bitcoin,ethereum,candlestick,rsi,macd,bollinger,technical analysis,price alert,backtest,btc,eth,coin

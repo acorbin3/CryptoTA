@@ -245,7 +245,10 @@ class _AnalysisPageState extends State<AnalysisPage>
             constraints.maxWidth - pairWidth >= sourceWidth;
         return Row(
           children: [
+            // With the source shown the label takes its own width (it was
+            // measured to fit); otherwise it shrinks with an ellipsis.
             Flexible(
+              flex: showSource ? 0 : 1,
               child: Semantics(
                 identifier: 'spinner_coin_type',
                 button: true,
