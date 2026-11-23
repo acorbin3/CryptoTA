@@ -27,7 +27,7 @@ STOP WATCHING THE PRICE ALL DAY
 Set a price alert and put your phone down. You get a notification when the coin crosses your price. The market cap tab lists the top coins with their 24-hour and 7-day trends, and your favourites stay at the top.
 
 NOTHING TO SIGN UP FOR
-You don't need an account. The app has no ads and no tracking, and your settings, favourites and alerts stay on your device.
+You don't need an account. The app has no ads, and your settings, favourites and alerts stay on your device. It sends usage statistics and crash reports, with no account or name attached, so problems can be found and fixed.
 
 Market data is provided by Coinbase and CoinGecko.
 
