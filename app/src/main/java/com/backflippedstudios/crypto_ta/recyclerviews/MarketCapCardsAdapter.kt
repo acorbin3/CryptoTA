@@ -142,16 +142,17 @@ class MarketCapCardsAdapter(
         p0.chart_7d.invalidate()
 
         val percentFormat = NumberFormat.getPercentInstance()
-        percentFormat.minimumFractionDigits = 5
+        percentFormat.minimumFractionDigits = 2
+        percentFormat.maximumFractionDigits = 2
         if(percentChange24h == 0.0){
             percentChange24h = firstItem?.quote?.usd?.percentChange24h!!
-            p0.tv_percentChange.text = firstItem?.quote?.usd?.percentChange24h.toString()+"%(24h)"
+            p0.tv_percentChange.text = "%.2f%%(24h)".format(percentChange24h)
         }else{
             p0.tv_percentChange.text = percentFormat.format(percentChange24h).toString()+"(24h)"
         }
         if(percentChange7d == 0.0){
             percentChange7d = firstItem?.quote?.usd?.percentChange7d!!
-            p0.tv_percentChange_7d.text = "${firstItem?.quote?.usd?.percentChange7d}%(7d)"
+            p0.tv_percentChange_7d.text = "%.2f%%(7d)".format(percentChange7d)
         }else{
             p0.tv_percentChange_7d.text = percentFormat.format(percentChange7d).toString()+"(7d)"
         }

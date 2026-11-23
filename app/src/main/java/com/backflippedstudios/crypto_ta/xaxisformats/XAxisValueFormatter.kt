@@ -106,13 +106,9 @@ class XAxisValueFormatter() : IAxisValueFormatter, Parcelable {
         }
 
         fun hour12H(hour: Int?): Int{
-            var convertedHour: Int? = hour?.plus(1) //This is because time starts at 00:00
-
-            if(convertedHour!! >12){
-                return convertedHour.minus(12)
-            }else{
-                return convertedHour
-            }
+            // 0 -> 12 AM, 13 -> 1 PM
+            val h = (hour ?: 0) % 12
+            return if (h == 0) 12 else h
         }
 
         fun formatMonthDateYearTime(curTick: Tick?): String {

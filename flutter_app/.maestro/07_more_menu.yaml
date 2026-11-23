@@ -1,0 +1,13 @@
+appId: com.backflippedstudios.cryptota
+name: More menu shows feedback, privacy policy and terms
+---
+- launchApp
+- extendedWaitUntil:
+    visible: { id: "combined_chart" }
+    timeout: 60000
+- tapOn: { id: "b_more" }
+- assertVisible: "Send feedback"
+- assertVisible: "Privacy policy"
+- assertVisible: "Terms of service"
+- takeScreenshot: shots/07_more_menu
+- tapOn: "Privacy policy"

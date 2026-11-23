@@ -1,0 +1,22 @@
+appId: com.backflippedstudios.cryptota
+name: Run the backtest scoreboard and show trades
+---
+- launchApp
+- extendedWaitUntil:
+    visible: { id: "tv_live_price", text: ".*/USD .*" }
+    timeout: 30000
+- tapOn: { id: "iv_backtest" }
+- extendedWaitUntil:
+    visible: ".*buy & hold.*"
+    timeout: 20000
+- assertVisible: ".*RSI 30/70.*"
+- assertVisible: ".*MACD signal cross.*"
+- takeScreenshot: shots/05_backtest_scoreboard
+- tapOn: ".*MACD signal cross.*"
+- assertVisible: ".*Strategy profit.*"
+- takeScreenshot: shots/05_backtest_detail
+- tapOn: "Show trades on chart"
+- takeScreenshot: shots/05_backtest_markers
+- tapOn: { id: "iv_backtest" }
+- tapOn: "Clear chart markers"
+- takeScreenshot: shots/05_backtest_cleared

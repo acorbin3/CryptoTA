@@ -105,58 +105,43 @@ class ChartStyle(context: Context) {
         val combinedData = CombinedData()
         val allLine_Data = ArrayList<ILineDataSet>()
         val threshold = entryList.first()
-        var lastItem  = entryList.first()
-        var segment  = ArrayList<Entry>()
-        //Make multiple sections based on the first close. Above is green, below is red
-        var counter = 0
-        for(entry in entryList){
-            counter += 1
-            if(counter % 10 != 0){
-                continue
-            }
-            if ((lastItem.y >= threshold.y && entry.y >= threshold.y)
-                    ||(lastItem.y < threshold.y && entry.y < threshold.y)){
-                var updatedEntry = entry.copy()
-                updatedEntry.y = updatedEntry.y - threshold.y
-                segment.add(updatedEntry)
-            }else{
-                var updatedEntry = entry.copy()
-                updatedEntry.y = updatedEntry.y - threshold.y
-                segment.add(updatedEntry)
-                val style: LineStyle = if(lastItem.y >= threshold.y) {
-                    LineStyle(lineColor = ContextCompat.getColor(context, R.color.md_green_500),
-                            filled = true,
-                            filledColor = ContextCompat.getColor(context, R.color.md_green_500),
-                            highlightEnabled = false)
 
-                }else{
-                    LineStyle(lineColor = ContextCompat.getColor(context, R.color.md_red_500),
-                            filled = true,
-                            filledColor = ContextCompat.getColor(context, R.color.md_red_500),
-                            highlightEnabled = false)
-                }
-                AddOneLine(segment, style , allLine_Data)
+        fun styleFor(up: Boolean): LineStyle {
+            val color = ContextCompat.getColor(context,
+                    if (up) R.color.md_green_500 else R.color.md_red_500)
+            return LineStyle(lineColor = color, filled = true, filledColor = color, highlightEnabled = false)
+        }
+
+        // Thin long series to ~40 points, but never drop a short one (the 24h
+        // series only has 24 points) and always keep the latest value
+        val step = Math.max(1, entryList.size / 40)
+        val points = ArrayList<Entry>()
+        entryList.forEachIndexed { i, entry ->
+            if (i % step == 0 || i == entryList.lastIndex) {
+                val shifted = entry.copy()
+                shifted.y = shifted.y - threshold.y
+                points.add(shifted)
+            }
+        }
+
+        // Split into runs above (green) / below (red) the opening value. Each
+        // run takes the colour of the side it is on, and shares its boundary
+        // point with the next run so the line stays continuous.
+        var segment = ArrayList<Entry>()
+        var segmentUp = (points.getOrNull(1)?.y ?: 0f) >= 0f
+        for (point in points) {
+            val up = point.y >= 0f
+            if (segment.isNotEmpty() && up != segmentUp && segment.size > 1) {
+                segment.add(point)
+                AddOneLine(segment, styleFor(segmentUp), allLine_Data)
                 segment = ArrayList()
-                updatedEntry = entry.copy()
-                updatedEntry.y = updatedEntry.y - threshold.y
-                segment.add(updatedEntry)
-
+                segmentUp = up
             }
-            lastItem = entry
+            segment.add(point)
         }
-        val style: LineStyle = if(lastItem.y >= threshold.y) {
-            LineStyle(lineColor = ContextCompat.getColor(context, R.color.md_green_500),
-                    filled = true,
-                    filledColor = ContextCompat.getColor(context, R.color.md_green_500),
-                    highlightEnabled = false)
-
-        }else{
-            LineStyle(lineColor = ContextCompat.getColor(context, R.color.md_red_500),
-                    filled = true,
-                    filledColor = ContextCompat.getColor(context, R.color.md_red_500),
-                    highlightEnabled = false)
+        if (segment.isNotEmpty()) {
+            AddOneLine(segment, styleFor(segmentUp), allLine_Data)
         }
-        AddOneLine(segment, style , allLine_Data)
 
         if(!allLine_Data.isEmpty()) {
             combinedData.setData(LineData(allLine_Data))

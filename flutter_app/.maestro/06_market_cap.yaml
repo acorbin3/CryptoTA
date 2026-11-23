@@ -1,0 +1,38 @@
+appId: com.backflippedstudios.cryptota
+name: Market cap list, favorites, price alert, jump to chart
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil:
+    visible: { id: "combined_chart" }
+    timeout: 60000
+- tapOn: "MARKET CAP[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "Bitcoin"
+    timeout: 90000
+- takeScreenshot: shots/06_marketcap
+- scroll
+- takeScreenshot: shots/06_marketcap_scrolled
+- tapOn: { id: "iv_favorite", index: 1 }
+- takeScreenshot: shots/06_marketcap_favorited
+- scrollUntilVisible:
+    element: "Bitcoin"
+    direction: UP
+- longPressOn: "Bitcoin"
+- assertVisible: "Price alert for BTC"
+- takeScreenshot: shots/06_alert_dialog
+- tapOn: "Above"
+- assertVisible: "Alert set: BTC above.*"
+- takeScreenshot: shots/06_alert_set
+- longPressOn: "Bitcoin"
+- tapOn: { id: "et_alert_price" }
+- eraseText: 40
+- tapOn: "Below"
+- assertVisible: "Enter a valid price"
+- takeScreenshot: shots/06_alert_invalid
+- tapOn: "Ethereum"
+- extendedWaitUntil:
+    visible: { id: "combined_chart", text: "ETH/USD [\\s\\S]*" }
+    timeout: 60000
+- takeScreenshot: shots/06_jump_to_chart

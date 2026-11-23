@@ -1,0 +1,77 @@
+{
+  "project_info": {
+    "project_number": "895355422001",
+    "firebase_url": "https://cryptota-18052.firebaseio.com",
+    "project_id": "cryptota-18052",
+    "storage_bucket": "cryptota-18052.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:895355422001:android:40ebb2dd482fe7ce",
+        "android_client_info": {
+          "package_name": "com.backflippedstudios.crypto_ta"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "895355422001-4g2edo8c230nl75aec6agv7ja9obv1ra.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.backflippedstudios.crypto_ta",
+            "certificate_hash": "4b388327fcc2a791652b22281bea3a1980e298f6"
+          }
+        },
+        {
+          "client_id": "895355422001-h0j0dmoij7nqfe2gtpes3qelglmm2e3h.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBN153YZgquh8XOO745uVJg1Uy7kjZYHlI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "110789945311245953567",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:895355422001:android:a0ac956de04f633c5d5c10",
+        "android_client_info": {
+          "package_name": "com.backflippedstudios.cryptota"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "895355422001-h0j0dmoij7nqfe2gtpes3qelglmm2e3h.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBN153YZgquh8XOO745uVJg1Uy7kjZYHlI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "110789945311245953567",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -54,10 +54,13 @@
 
         <TextView
             android:id="@+id/tv_supply"
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
             android:text="TextView"
-            app:layout_constraintLeft_toRightOf="@+id/tv_marketcap" />
+            app:layout_constraintLeft_toRightOf="@+id/tv_marketcap"
+            app:layout_constraintRight_toLeftOf="@+id/iv_favorite" />
 
         <ImageView
             android:id="@+id/iv_favorite"

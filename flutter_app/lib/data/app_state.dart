@@ -1,0 +1,572 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../chart/viewport.dart';
+import '../ta/backtester.dart';
+import '../ta/candle.dart';
+import '../ta/indicators.dart';
+import '../ta/overlay_defs.dart';
+import 'alerts.dart';
+import 'analytics.dart';
+import 'api.dart';
+import 'live_price.dart';
+import 'models.dart';
+
+class OverlaySetting {
+  bool selected;
+  List<double> params;
+  Map<int, int> colors;
+  OverlaySetting(this.selected, this.params, this.colors);
+}
+
+/// One drawable series.
+class PlotLine {
+  final String label;
+  final Color color;
+  final LineType type;
+  final List<double?> values;
+  final int shift;
+  const PlotLine(this.label, this.color, this.type, this.values, this.shift);
+}
+
+/// One indicator chart shown under the price chart.
+class PanelModel {
+  final OverlayKind kind;
+  final String title;
+  final List<PlotLine> lines;
+  const PanelModel(this.kind, this.title, this.lines);
+}
+
+/// Everything the charts draw, rebuilt whenever candles or overlays change.
+class ChartModel {
+  final List<Candle> candles;
+  final List<PlotLine> mainLines;
+  final List<PanelModel> panels;
+  final int rightPad;
+  const ChartModel(this.candles, this.mainLines, this.panels, this.rightPad);
+  int get slots => candles.length + rightPad;
+}
+
+class AppState extends ChangeNotifier {
+  AppState._();
+  static final AppState instance = AppState._();
+
+  static const marketsFreshMs = 2 * 60 * 1000;
+  static const maxFailedLoadRetries = 3;
+  static const currencies = ['USD', 'BTC', 'ETH'];
+
+  late SharedPreferences _prefs;
+  final Api _api = Api.instance;
+  final LivePriceFeed _feed = LivePriceFeed();
+  final ChartViewport viewport = ChartViewport();
+
+  // ---- coins / markets ----
+  List<Coin> coins = [];
+  Map<String, Coin> coinBySymbol = {};
+  List<MarketCoin>? markets;
+  String? marketStatus;
+  Set<String> favorites = {};
+
+  // ---- selection ----
+  String coinSymbol = 'eth';
+  String currency = 'USD';
+  ChartInterval interval = ChartInterval.m1;
+  final Map<OverlayKind, OverlaySetting> overlays = {};
+
+  // ---- chart ----
+  List<Candle> candles = [];
+  String source = '';
+  bool loading = false;
+  String? failedText;
+  double? livePrice;
+  double priceDiff = 0;
+  ChartModel model = const ChartModel([], [], [], 2);
+  List<(int, int?)>? tradeMarkers;
+
+  int _loadGeneration = 0;
+  String? _failedKey;
+  int _failedRetries = 0;
+  Timer? _retryTimer;
+  Timer? _refreshTimer;
+  Timer? _pollTimer;
+  Timer? _recomputeTimer;
+  bool _disposedTimers = true;
+
+  String get pairLabel => '${coinSymbol.toUpperCase()}/$currency';
+  Coin? get coin => coinBySymbol[coinSymbol];
+  bool get weeklyPivots => interval.index >= 6;
+
+  // ------------------------------------------------------------------ init
+
+  Future<void> init() async {
+    _prefs = await SharedPreferences.getInstance();
+    coinSymbol = _prefs.getString('coin') ?? 'eth';
+    currency = _prefs.getString('currency') ?? 'USD';
+    final savedInterval = _prefs.getInt('interval') ?? 0;
+    interval = ChartInterval
+        .values[savedInterval.clamp(0, ChartInterval.values.length - 1)];
+    favorites = (_prefs.getStringList('favorite_coins') ?? const []).toSet();
+    for (final def in overlayDefs) {
+      overlays[def.kind] = _loadOverlay(def);
+    }
+
+    coins = await _api.loadCatalogFast();
+    _indexCoins();
+    if (coin == null && coins.isNotEmpty) {
+      coinSymbol = coinBySymbol.containsKey('eth') ? 'eth' : coins.first.symbol;
+    }
+    _feed.onPrice = _onLivePrice;
+    resume();
+    unawaited(loadChart(reset: true));
+    unawaited(loadMarkets());
+  }
+
+  void _indexCoins() {
+    coinBySymbol = {for (final c in coins.reversed) c.symbol: c};
+  }
+
+  OverlaySetting _loadOverlay(OverlayDef def) {
+    final defaults = [for (final p in def.params) p.value];
+    try {
+      final raw = _prefs.getString('overlay_${def.kind.name}');
+      if (raw != null) {
+        final j = jsonDecode(raw) as Map<String, dynamic>;
+        final saved = (j['p'] as List)
+            .map((e) => (e as num).toDouble())
+            .toList();
+        final params = [
+          for (var i = 0; i < def.params.length; i++)
+            i < saved.length
+                ? saved[i]
+                      .clamp(def.params[i].min, def.params[i].max)
+                      .toDouble()
+                : defaults[i],
+        ];
+        final colors = <int, int>{
+          for (final e in (j['c'] as Map<String, dynamic>).entries)
+            int.parse(e.key): e.value as int,
+        };
+        return OverlaySetting(j['s'] == true, params, colors);
+      }
+    } catch (_) {}
+    return OverlaySetting(false, defaults, {});
+  }
+
+  void _saveOverlay(OverlayKind kind) {
+    final s = overlays[kind]!;
+    _prefs.setString(
+      'overlay_${kind.name}',
+      jsonEncode({
+        's': s.selected,
+        'p': s.params,
+        'c': {for (final e in s.colors.entries) '${e.key}': e.value},
+      }),
+    );
+  }
+
+  /// Starts timers and the live feed (app in foreground).
+  void resume() {
+    if (!_disposedTimers) return;
+    _disposedTimers = false;
+    _refreshTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (!loading && failedText == null) loadChart();
+    });
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _pollPrice(),
+    );
+    _subscribeFeed();
+  }
+
+  /// Stops timers and the live feed (app in background).
+  void pause() {
+    _disposedTimers = true;
+    _refreshTimer?.cancel();
+    _pollTimer?.cancel();
+    _feed.stop();
+  }
+
+  // --------------------------------------------------------------- markets
+
+  /// Shows cached market data at once, then refreshes it unless the cache
+  /// is under two minutes old.
+  Future<void> loadMarkets({bool force = false}) async {
+    if (markets == null) {
+      final cached = await _api.loadMarketsFromCache();
+      if (cached != null) {
+        _applyMarkets(cached);
+      } else {
+        marketStatus = 'Loading market data…';
+        notifyListeners();
+      }
+    }
+    if (!force &&
+        markets != null &&
+        await _api.marketsCacheAgeMs() < marketsFreshMs) {
+      return;
+    }
+    for (var attempt = 1; attempt <= 10; attempt++) {
+      final fresh = await _api.fetchMarkets();
+      if (fresh != null) {
+        _applyMarkets(fresh);
+        return;
+      }
+      if (markets != null) return; // keep showing the cached list
+      marketStatus = _api.lastStatus == 429
+          ? 'The data provider is busy. Retrying in a moment…'
+          : 'Could not load market data. Retrying in a moment…';
+      notifyListeners();
+      await Future<void>.delayed(Duration(seconds: 5 * attempt));
+    }
+    marketStatus = 'Could not load market data. Pull down to retry.';
+    notifyListeners();
+  }
+
+  void _applyMarkets(List<MarketCoin> list) {
+    markets = list;
+    marketStatus = null;
+    final known = coinBySymbol.keys.toSet();
+    final merged = <Coin>[
+      for (final m in list) Coin(m.id, m.symbol.toLowerCase(), m.name, m.rank),
+    ];
+    final fromMarkets = {for (final c in merged) c.symbol};
+    merged.addAll(coins.where((c) => !fromMarkets.contains(c.symbol)));
+    coins = merged;
+    _indexCoins();
+    if (!known.containsAll(coinBySymbol.keys) && candles.isEmpty && !loading) {
+      unawaited(loadChart(reset: true));
+    }
+    notifyListeners();
+  }
+
+  /// Favourites first (in market-cap order), everything else after.
+  List<MarketCoin> get sortedMarkets {
+    final list = markets ?? const <MarketCoin>[];
+    return [
+      ...list.where((m) => favorites.contains(m.symbol)),
+      ...list.where((m) => !favorites.contains(m.symbol)),
+    ];
+  }
+
+  void toggleFavorite(String symbol) {
+    final added = !favorites.remove(symbol);
+    if (added) favorites.add(symbol);
+    Analytics.log('toggle_favorite', {'coin': symbol, 'on': added ? 1 : 0});
+    _prefs.setStringList('favorite_coins', favorites.toList());
+    notifyListeners();
+  }
+
+  Future<void> addAlert(PriceAlert alert) async {
+    await PriceAlertStore.add(alert);
+    final allowed = await requestNotificationPermission();
+    Analytics.log('set_price_alert', {
+      'coin': alert.symbol,
+      'direction': alert.above ? 'above' : 'below',
+      'notifications_allowed': allowed ? 1 : 0,
+    });
+  }
+
+  // ------------------------------------------------------------- selection
+
+  void selectPair(String symbol, String newCurrency) {
+    final s = symbol.toLowerCase();
+    if (s == coinSymbol && newCurrency == currency) return;
+    coinSymbol = s;
+    currency = newCurrency;
+    _prefs.setString('coin', coinSymbol);
+    _prefs.setString('currency', currency);
+    Analytics.log('select_coin', {'coin': coinSymbol, 'currency': currency});
+    _afterSelectionChange();
+  }
+
+  void selectInterval(ChartInterval value) {
+    if (value == interval) return;
+    interval = value;
+    _prefs.setInt('interval', interval.index);
+    Analytics.log('select_interval', {'interval': interval.label});
+    _afterSelectionChange();
+  }
+
+  void _afterSelectionChange() {
+    candles = [];
+    livePrice = null;
+    priceDiff = 0;
+    tradeMarkers = null;
+    _failedKey = null;
+    _failedRetries = 0;
+    _rebuildModel();
+    _subscribeFeed();
+    notifyListeners();
+    unawaited(loadChart(reset: true));
+  }
+
+  void _subscribeFeed() {
+    if (_disposedTimers) return;
+    if (const ['USD', 'BTC', 'EUR'].contains(currency)) {
+      _feed.subscribe('${coinSymbol.toUpperCase()}-$currency');
+    } else {
+      _feed.stop();
+    }
+  }
+
+  // ----------------------------------------------------------------- chart
+
+  Future<void> loadChart({bool reset = false, bool manual = false}) async {
+    final c = coin;
+    if (c == null) {
+      failedText = 'No coin list yet. Pull down to retry.';
+      notifyListeners();
+      return;
+    }
+    final generation = ++_loadGeneration;
+    final key = '$coinSymbol/$currency/${interval.name}';
+    if (manual) {
+      _failedKey = null;
+      _failedRetries = 0;
+    }
+    _retryTimer?.cancel();
+    if (candles.isEmpty || manual) {
+      loading = true;
+      notifyListeners();
+    }
+    final result = await _api.fetchCandles(c, currency, interval);
+    if (generation != _loadGeneration) return;
+    loading = false;
+
+    if (result.candles.isEmpty) {
+      if (candles.isNotEmpty) {
+        notifyListeners(); // keep what is on screen
+        return;
+      }
+      if (_failedKey != key) {
+        _failedKey = key;
+        _failedRetries = 0;
+      }
+      if (_failedRetries < maxFailedLoadRetries) {
+        _failedRetries++;
+        final busy = _api.lastStatus == 429;
+        failedText = busy
+            ? 'The data provider is busy.\nRetrying in a moment…'
+            : 'Could not load $pairLabel.\nRetrying in a moment…';
+        // a quick first retry covers one-off network blips; later ones
+        // wait out a rate limit
+        const delays = [3, 20, 45];
+        _retryTimer = Timer(Duration(seconds: delays[_failedRetries - 1]), () {
+          if (_failedKey == key) loadChart();
+        });
+      } else {
+        failedText = 'Could not load $pairLabel.\nPull down to retry.';
+        Analytics.log('chart_load_failed', {
+          'pair': pairLabel,
+          'interval': interval.label,
+          'status': _api.lastStatus,
+        });
+      }
+      source = 'No data';
+      notifyListeners();
+      return;
+    }
+
+    _failedKey = null;
+    _failedRetries = 0;
+    failedText = null;
+    final hadCandles = candles.isNotEmpty;
+    candles = result.candles;
+    source = result.source;
+    // A candle refresh must not undo a newer live price.
+    final live = livePrice;
+    if (hadCandles && live != null && _feed.streaming) {
+      _applyPriceToCandles(live);
+    } else {
+      final last = candles.last.close;
+      final previous = candles.length > 1
+          ? candles[candles.length - 2].close
+          : last;
+      livePrice = last;
+      priceDiff = last - previous;
+    }
+    _rebuildModel();
+    if (reset || !hadCandles) {
+      viewport.reset(model.slots);
+    } else {
+      viewport.setTotal(model.slots);
+    }
+    notifyListeners();
+  }
+
+  void _onLivePrice(String product, double price) {
+    if (product != '${coinSymbol.toUpperCase()}-$currency') return;
+    _setPrice(price);
+  }
+
+  Future<void> _pollPrice() async {
+    if (_feed.streaming || candles.isEmpty) return;
+    final c = coin;
+    if (c == null) return;
+    final symbol = coinSymbol, cur = currency;
+    final prices = await _api.currentPrices(c.id);
+    if (symbol != coinSymbol || cur != currency) return;
+    final price = prices[cur.toLowerCase()];
+    if (price != null && price > 0) _setPrice(price);
+  }
+
+  void _setPrice(double price) {
+    final old = livePrice;
+    if (old != null && old != price) priceDiff = price - old;
+    livePrice = price;
+    if (candles.isNotEmpty) {
+      _applyPriceToCandles(price);
+      _recomputeTimer ??= Timer(const Duration(milliseconds: 800), () {
+        _recomputeTimer = null;
+        _rebuildModel();
+        viewport.setTotal(model.slots);
+        notifyListeners();
+      });
+    }
+    notifyListeners();
+  }
+
+  /// Folds a live price into the newest candle, opening new candles when
+  /// the current one has ended.
+  void _applyPriceToCandles(double price) {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final list = List<Candle>.of(candles);
+    var last = list.last;
+    var added = 0;
+    while (now >= last.endTime && added < 500) {
+      last = Candle(
+        time: last.endTime,
+        period: last.period,
+        open: last.close,
+        high: last.close,
+        low: last.close,
+        close: last.close,
+        volume: 0,
+      );
+      list.add(last);
+      added++;
+    }
+    list[list.length - 1] = last.copyWith(
+      close: price,
+      high: price > last.high ? price : last.high,
+      low: price < last.low ? price : last.low,
+    );
+    candles = list;
+  }
+
+  /// USD value of one unit of the selected coin, for non-USD pairs.
+  double? get usdPrice {
+    if (currency == 'USD') return null;
+    for (final m in markets ?? const <MarketCoin>[]) {
+      if (m.symbol.toLowerCase() == coinSymbol) return m.price;
+    }
+    return null;
+  }
+
+  // -------------------------------------------------------------- overlays
+
+  Color lineColor(OverlayKind kind, int line) {
+    final saved = overlays[kind]?.colors[line];
+    return saved != null
+        ? Color(saved)
+        : overlayDefByKind[kind]!.lines[line].color;
+  }
+
+  void toggleOverlay(OverlayKind kind, bool selected) {
+    overlays[kind]!.selected = selected;
+    Analytics.log('toggle_overlay', {
+      'overlay': kind.name,
+      'on': selected ? 1 : 0,
+    });
+    _saveOverlay(kind);
+    _rebuildModel();
+    viewport.setTotal(model.slots);
+    notifyListeners();
+  }
+
+  void setParam(OverlayKind kind, int index, double value) {
+    final def = overlayDefByKind[kind]!.params[index];
+    var v = value.clamp(def.min, def.max).toDouble();
+    if (def.isInt) v = v.roundToDouble();
+    overlays[kind]!.params[index] = v;
+    _saveOverlay(kind);
+    if (overlays[kind]!.selected) {
+      _rebuildModel();
+      viewport.setTotal(model.slots);
+    }
+    notifyListeners();
+  }
+
+  void setLineColor(OverlayKind kind, int line, Color? color) {
+    if (color == null) {
+      overlays[kind]!.colors.remove(line);
+    } else {
+      overlays[kind]!.colors[line] = color.toARGB32();
+    }
+    _saveOverlay(kind);
+    _rebuildModel();
+    notifyListeners();
+  }
+
+  void _rebuildModel() {
+    final mainLines = <PlotLine>[];
+    final panels = <PanelModel>[];
+    var rightPad = 2;
+    for (final def in overlayDefs) {
+      final setting = overlays[def.kind];
+      if (setting == null || !setting.selected) continue;
+      List<TaLine> lines;
+      try {
+        lines = computeOverlay(
+          def.kind,
+          candles,
+          setting.params,
+          weeklyPivots: weeklyPivots,
+        );
+      } catch (e, st) {
+        debugPrint('Indicator ${def.kind} failed: $e');
+        Analytics.error(e, st, reason: 'indicator ${def.kind.name}');
+        continue;
+      }
+      final plots = <PlotLine>[
+        for (var i = 0; i < lines.length && i < def.lines.length; i++)
+          PlotLine(
+            def.lines[i].legend,
+            lineColor(def.kind, i),
+            def.lines[i].type,
+            lines[i].values,
+            lines[i].shift,
+          ),
+      ];
+      for (final l in lines) {
+        if (l.shift + 1 > rightPad) rightPad = l.shift + 1;
+      }
+      if (def.separateChart) {
+        panels.add(PanelModel(def.kind, def.title, plots));
+      } else {
+        mainLines.addAll(plots);
+      }
+    }
+    model = ChartModel(candles, mainLines, panels, rightPad);
+  }
+
+  // -------------------------------------------------------------- backtest
+
+  List<BacktestResult> runBacktests() {
+    final results = runAllBacktests(candles);
+    Analytics.log('run_backtest', {
+      'pair': pairLabel,
+      'interval': interval.label,
+      'results': results.length,
+    });
+    return results;
+  }
+
+  void showTrades(List<(int, int?)>? trades) {
+    tradeMarkers = trades;
+    notifyListeners();
+  }
+}

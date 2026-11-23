@@ -99,18 +99,42 @@ class MarketCapFrag : Fragment() {
                     adapter = MarketCapCardsAdapter(activity?.applicationContext!!, marketData?.data, onCoinClick, onCoinLongPress)
                     mainView?.rv_market_overview?.adapter = adapter
                     mainView?.swipe_to_refresh_market_cap?.isRefreshing = false
+                    if (refreshed?.data?.isNotEmpty() != true) {
+                        statusMessage = "Couldn't load market data. Pull down to retry."
+                    }
+                    applyStatus()
                 }
             }
         }
 
+        applyStatus()
         return mainView
     }
 
     // Sparkline chart data is loaded together with the market list in
     // DataSource.initCoinsGecko; this just refreshes the cards once it's there.
+    // Message shown in place of the list while there is no market data yet.
+    // Kept in a field so it survives being set before the view exists.
+    @Volatile
+    private var statusMessage: String? = null
+
+    fun showStatus(message: String?) {
+        statusMessage = message
+        activity?.runOnUiThread { applyStatus() }
+    }
+
+    private fun applyStatus() {
+        val status = mainView?.findViewById<android.widget.TextView>(R.id.tv_market_status) ?: return
+        val hasData = marketData?.data?.isNotEmpty() == true
+        val message = if (hasData) null else statusMessage
+        status.text = message ?: ""
+        status.visibility = if (message == null) View.GONE else View.VISIBLE
+    }
+
     fun processGraphs() {
         marketData = com.backflippedstudios.crypto_ta.data.DataSource.data.marketCapList
         activity?.runOnUiThread {
+            applyStatus()
             adapter = MarketCapCardsAdapter(activity?.applicationContext!!, marketData?.data, onCoinClick, onCoinLongPress)
             mainView?.rv_market_overview?.adapter = adapter
         }

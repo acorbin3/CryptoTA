@@ -1213,7 +1213,7 @@ data class Overlay(val context: Context, val kind: Kind){
                 allIndicatorInfo[0].selectedLegendLabel= "ADX"
                 allIndicatorInfo[1].label = "Minus Directional Indicator"
                 allIndicatorInfo[1].selectedLegendLabel= "-DI"
-                allIndicatorInfo[2].label = "Plus Direcitonal Indicator"
+                allIndicatorInfo[2].label = "Plus Directional Indicator"
                 allIndicatorInfo[2].selectedLegendLabel= "+DI"
                 kindData = KindData(true,false,Kind.Average_Directional_Index,-1,0, true, true)
                 allIndicatorInfo[0].color = sharedPref.getInt(Overlay.Kind.Average_Directional_Index.toString() + "_COLOR",0)

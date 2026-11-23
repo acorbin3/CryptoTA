@@ -1,0 +1,84 @@
+appId: com.backflippedstudios.cryptota
+name: Capture the raw screens used for store screenshots
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil:
+    visible: { id: "combined_chart" }
+    timeout: 60000
+# coin search
+- tapOn: { id: "spinner_coin_type" }
+- tapOn: "Search coins..."
+- inputText: "bit"
+- takeScreenshot: store_coin_search
+- tapOn: "BTC/USD[\\s\\S]*"
+- extendedWaitUntil:
+    visible: { id: "combined_chart", text: "BTC/USD [\\s\\S]*" }
+    timeout: 60000
+# daily candles
+- tapOn: { id: "spinner_time_period" }
+- tapOn: "1D"
+- extendedWaitUntil:
+    visible: { id: "combined_chart", text: "BTC/USD 1D [\\s\\S]*" }
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: store_chart_plain
+# indicators
+- tapOn: { id: "b_drawer" }
+- tapOn: { id: "sOverlaySelect", index: 0 }
+- repeat:
+    while:
+      notVisible: "RSI"
+    commands:
+      - swipe:
+          start: 50%, 86%
+          end: 50%, 72%
+- tapOn: "RSI"
+- repeat:
+    while:
+      notVisible: "MACD"
+    commands:
+      - swipe:
+          start: 50%, 86%
+          end: 50%, 72%
+- tapOn: "MACD"
+- repeat:
+    while:
+      notVisible: "Bollinger Bands"
+    commands:
+      - swipe:
+          start: 50%, 86%
+          end: 50%, 72%
+- tapOn: "Bollinger Bands"
+- waitForAnimationToEnd
+- takeScreenshot: store_tray
+- tapOn: "used to remove overlays tray"
+- waitForAnimationToEnd
+- takeScreenshot: store_indicators
+# backtest
+- tapOn: { id: "iv_backtest" }
+- extendedWaitUntil:
+    visible: ".*buy & hold.*"
+    timeout: 20000
+- takeScreenshot: store_backtest
+- tapOn: ".*MACD signal cross.*"
+- assertVisible: ".*Strategy profit.*"
+- takeScreenshot: store_backtest_detail
+- tapOn: "Show trades on chart"
+- waitForAnimationToEnd
+- takeScreenshot: store_trades
+- tapOn: { id: "iv_backtest" }
+- tapOn: "Clear chart markers"
+# market cap
+- tapOn: "MARKET CAP[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "Bitcoin"
+    timeout: 90000
+- tapOn: { id: "iv_favorite", index: 0 }
+- tapOn: { id: "iv_favorite", index: 1 }
+- waitForAnimationToEnd
+- takeScreenshot: store_market
+- longPressOn: "Bitcoin"
+- assertVisible: "Price alert for BTC"
+- takeScreenshot: store_alert

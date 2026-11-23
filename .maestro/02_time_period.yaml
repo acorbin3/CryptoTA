@@ -1,0 +1,35 @@
+appId: com.backflippedstudios.cryptota
+name: Switch chart time periods
+---
+- launchApp
+- extendedWaitUntil:
+    visible: { id: ".*combined_chart" }
+    timeout: 30000
+- tapOn: { id: ".*spinner_time_period" }
+- takeScreenshot: shots/02_period_dropdown
+- tapOn: "1H"
+- extendedWaitUntil:
+    visible: { id: ".*tvHeader", text: "1H" }
+    timeout: 15000
+- extendedWaitUntil:
+    visible: { id: ".*combined_chart" }
+    timeout: 30000
+- takeScreenshot: shots/02_period_1H
+- tapOn: { id: ".*spinner_time_period" }
+- tapOn: "1D"
+- extendedWaitUntil:
+    visible: { id: ".*tvHeader", text: "1D" }
+    timeout: 15000
+- takeScreenshot: shots/02_period_1D
+- tapOn: { id: ".*spinner_time_period" }
+- tapOn: "1W"
+- extendedWaitUntil:
+    visible: { id: ".*tvHeader", text: "1W" }
+    timeout: 15000
+- takeScreenshot: shots/02_period_1W
+- tapOn: { id: ".*spinner_time_period" }
+- tapOn: "15M"
+- extendedWaitUntil:
+    visible: { id: ".*tvHeader", text: "15M" }
+    timeout: 15000
+- takeScreenshot: shots/02_period_15M

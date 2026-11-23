@@ -1,0 +1,28 @@
+appId: com.backflippedstudios.cryptota
+name: Search for a coin and load its chart
+---
+- launchApp
+- extendedWaitUntil:
+    visible: { id: "combined_chart" }
+    timeout: 30000
+- tapOn: { id: "spinner_coin_type" }
+- assertVisible: "Select coin"
+- takeScreenshot: shots/03_coin_dialog
+- tapOn: "Search coins..."
+- inputText: "sol"
+- takeScreenshot: shots/03_coin_search
+- tapOn: "SOL/USD[\\s\\S]*"
+- extendedWaitUntil:
+    visible: { id: "tv_live_price", text: "SOL/USD .*" }
+    timeout: 30000
+- extendedWaitUntil:
+    visible: { id: "combined_chart", text: "SOL/USD [\\s\\S]*" }
+    timeout: 30000
+- takeScreenshot: shots/03_coin_sol
+- tapOn: { id: "spinner_coin_type" }
+- tapOn: "Search coins..."
+- inputText: "zzzzqqq"
+- assertVisible: "No coins match"
+- takeScreenshot: shots/03_coin_nomatch
+- tapOn: "Cancel"
+- assertVisible: { id: "tv_live_price", text: "SOL/USD .*" }

@@ -1,0 +1,18 @@
+appId: com.backflippedstudios.cryptota
+name: Cold launch shows chart, tabs and live price
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil:
+    visible: { id: "combined_chart" }
+    timeout: 60000
+- assertVisible: "DETAIL ANALYSIS[\\s\\S]*"
+- assertVisible: "MARKET CAP[\\s\\S]*"
+- extendedWaitUntil:
+    visible: { id: "tv_live_price", text: ".*/USD .*" }
+    timeout: 60000
+- assertVisible: { id: "spinner_time_period" }
+- assertVisible: { id: "spinner_coin_type" }
+- assertVisible: { id: "tv_data_source" }
+- takeScreenshot: shots/01_launch

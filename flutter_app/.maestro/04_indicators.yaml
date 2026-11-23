@@ -1,0 +1,44 @@
+appId: com.backflippedstudios.cryptota
+name: Open the indicator drawer and toggle indicators
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil:
+    visible: { id: "tv_live_price", text: ".*/USD .*" }
+    timeout: 60000
+- tapOn: { id: "b_drawer" }
+- assertVisible: "Volume Bars"
+- assertVisible: "Average Directional Index"
+- tapOn: { id: "sOverlaySelect", index: 0 }
+- takeScreenshot: shots/04_volume_on
+- tapOn: { id: "sOverlaySelect", index: 1 }
+- takeScreenshot: shots/04_adx_on
+- repeat:
+    while:
+      notVisible: "RSI"
+    commands:
+      - swipe:
+          start: 50%, 86%
+          end: 50%, 72%
+- tapOn: "RSI"
+- repeat:
+    while:
+      notVisible: "Bollinger Bands"
+    commands:
+      - swipe:
+          start: 50%, 86%
+          end: 50%, 72%
+- tapOn: "Bollinger Bands"
+- takeScreenshot: shots/04_drawer_scrolled
+- tapOn: "used to remove overlays tray"
+- assertNotVisible: "Bollinger Band Width"
+- assertVisible: "RSI.*"
+- takeScreenshot: shots/04_drawer_closed
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: { id: "tv_live_price", text: ".*/USD .*" }
+    timeout: 60000
+- assertVisible: "RSI.*"
+- takeScreenshot: shots/04_after_relaunch

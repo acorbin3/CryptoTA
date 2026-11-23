@@ -37,6 +37,9 @@ object CryptoRepository {
                 dataSource.initCoinsGecko()
             }
 
+    /** Age of the cached market data in ms (Long.MAX_VALUE when there is none). */
+    fun marketsCacheAgeMs(): Long = dataSource.marketsCacheAgeMs()
+
     /** Populate the catalog from the last cached response, if any. */
     suspend fun loadCachedMarkets(): Boolean =
             withContext(Dispatchers.IO) {

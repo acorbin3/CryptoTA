@@ -191,7 +191,11 @@ class DetailedAnalysisFrag : Fragment() {
         data.ivDrawer = mainView?.b_drawer!!
         data.ivCollapseArrow = mainView?.b_collapse_arrow!!
 
-        val internetOn = isInternetOn()
+        // Always wire the tab up as if online. Being offline at launch used to
+        // leave the controls dead (and crashed once a coin list was available);
+        // a failed load now shows the retry state and recovers when the
+        // network is back, and cached candles are shown when there are any.
+        val internetOn = true
         if (internetOn) {
             mainView?.iv_share_screenshot?.setOnClickListener {
 
@@ -206,7 +210,7 @@ class DetailedAnalysisFrag : Fragment() {
             val bundle = Bundle()
             bundle.putString("uuid", data.uuid)
             Analytics.logEvent("FeebackSelected", bundle)
-            val emailIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:acorbin3@gmail.com"))
+            val emailIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:hello@backflippedstudios.com"))
             emailIntent.putExtra(Intent.EXTRA_SUBJECT, "CryptoTA Feedback (v${BuildConfig.VERSION_NAME})")
             try {
                 startActivity(Intent.createChooser(emailIntent, "Send feedback"))
@@ -261,47 +265,73 @@ class DetailedAnalysisFrag : Fragment() {
         return mainView
     }
 
+    // "SYM-Name/CUR" entries for every coin in the catalog, sorted
+    private fun buildCoinPairList(): ArrayList<String> {
+        val validCoins: Map<String, DataSource.Asset> = HashMap(DataSource.data.coins).filter { !it.value.FiatLegalTender }
+        val coinPairs: HashSet<String> = HashSet()
+        for (coin in validCoins.toSortedMap().iterator()) {
+            for (exchange in coin.value.exchanges) {
+                if (exchange.paring.contains(coin.value.symbol)) {
+                    val name = coin.value.name.replace("/", "_")
+                    //if the symbol and name are the same, just print symbol
+                    if (coin.value.symbol.toUpperCase() != name.toUpperCase()) {
+                        coinPairs.add(exchange.paring.toUpperCase().replaceFirst(coin.value.symbol.toUpperCase(),
+                                coin.value.symbol.toUpperCase() + "-" + name.capitalize() + "/"))
+                    } else {
+                        coinPairs.add(exchange.paring.replace(coin.value.symbol, coin.value.symbol + "/").toUpperCase())
+                    }
+                }
+            }
+        }
+        val list = ArrayList(coinPairs)
+        list.sort()
+        return list
+    }
+
+    private fun indexOfSelectedPair(pairs: List<String>): Int =
+            pairs.indexOfFirst {
+                val coinSelect = it.substringBefore("/").substringBefore("-")
+                coinSelect.contentEquals(data.coinSelected) && it.substringAfter("/").contentEquals(data.currencySelected)
+            }
+
+    /**
+     * Swaps in the latest coin list without reloading the chart. Used when the
+     * catalog changes after the tab is already showing (e.g. the bundled
+     * snapshot was replaced by fresh data). The selection stays on the current
+     * pair, which the spinner listener treats as "no change".
+     */
+    fun refreshCoinList() {
+        val view = mainView ?: return
+        val ctx = activity ?: return
+        if (!initStarted) return
+        val pairs = buildCoinPairList()
+        val index = indexOfSelectedPair(pairs)
+        if (pairs.isEmpty() || index < 0 || pairs == coinPairItems) return
+        val coinAdapter = CoinSimpleArrowDropdownAdapter(ctx, R.layout.spinner_dropdown_main_view_with_arrow, pairs)
+        coinAdapter.setDropDownViewResource(R.layout.spinner_dropdown_main_view_no_arrow)
+        view.spinner_coin_type.adapter = coinAdapter
+        view.spinner_coin_type.setSelection(index)
+        coinPairItems = pairs
+    }
+
+    @Volatile
+    var initStarted = false
+
     fun processInit(context: Context,internetOn: Boolean) {
+        initStarted = true
         val strListCoins: ArrayList<String> = ArrayList()
         //Dropdown for coins
         var strListCoins1 = strListCoins
         if (internetOn) {
 
-            val validCoins: Map<String, DataSource.Asset> = DataSource.data.coins.filter { !it.value.FiatLegalTender }
-            val coinPairs: HashSet<String> = HashSet()
-            for (coin in validCoins.toSortedMap().iterator()) {
-                //if the symbol and name are the same, just print symbol
-                //                        println("Coin: ${coin.value.name}")
-                for (exchange in coin.value.exchanges) {
-                    //                            println("\tpair: ${exchange.paring}")
-                    if (exchange.paring.contains(coin.value.symbol)) {
-                        //                        println(exchange.paring.replace(coin.value.symbol,coin.value.symbol+"/"))
-                        coin.value.name.replace("/", "_")
-                        var name = coin.value.name
-                        name = name.replace("/", "_")
-                        //                                println("name: $name")
-                        if (coin.value.symbol.toUpperCase() != name.toUpperCase()) {
-                            coinPairs.add(exchange.paring.toUpperCase().replaceFirst(coin.value.symbol.toUpperCase(),
-                                    coin.value.symbol.toUpperCase() + "-" + name.capitalize() + "/"))
-                        } else {
-                            coinPairs.add(exchange.paring.replace(coin.value.symbol, coin.value.symbol + "/").toUpperCase())
-                        }
-
-                    }
-                }
-
-            }
-
-            strListCoins1 = ArrayList(coinPairs)
-            (strListCoins1).sort()
-            println(strListCoins1)
+            strListCoins1 = buildCoinPairList()
 
 
             val coinAdapter = CoinSimpleArrowDropdownAdapter(context, R.layout.spinner_dropdown_main_view_with_arrow, strListCoins1)
             coinAdapter.setDropDownViewResource(R.layout.spinner_dropdown_main_view_no_arrow)
 
             //Get index for selected coin
-            val coinIndex: Int = coinPairs
+            val coinIndex: Int = strListCoins1
 
                     .firstOrNull {
                         var coinSelect = it.substringBefore("/")
@@ -444,9 +474,7 @@ class DetailedAnalysisFrag : Fragment() {
 
                                 var diff = (newPrice - oldPrice).toString()
 
-                                diff.replace(",", ".")
-                                diff = "%.6f".format(diff.toFloat())
-                                //                                    println("$diff $oldPrice $newPrice")
+                                diff = formatDiff(newPrice - oldPrice, newPrice)
                                 mainView?.tv_live_price?.text = coinPair + formatPrice(newPrice) +
                                         "(" + (diff) + ")"
 
@@ -461,9 +489,10 @@ class DetailedAnalysisFrag : Fragment() {
                                 if (!data.currencySelected.contains("USD")) {
                                     mainView?.tv_usd_value?.text = data.coinSelected + "/USD $" + formatPrice(newUSDPrice) +
                                             "(" + diff + ")"
+                                    showUsdLine(true)
                                 } else {
-                                    //Case for when we are already looking at BTC to USD, no need to do conversion
-                                    mainView?.tv_usd_value?.text = mainView?.tv_live_price?.text
+                                    // Already a USD pair: the second line would only repeat the first
+                                    showUsdLine(false)
                                 }
 
                                 data.currentCoinRatio = newPrice
@@ -554,6 +583,10 @@ class DetailedAnalysisFrag : Fragment() {
                 displayIndicatorList()
             }
 
+        }
+
+        mainView?.b_collapse_arrow?.setOnClickListener {
+            hideIndicatorsList()
         }
 
         mainView?.b_drawer?.isClickable = false
@@ -829,8 +862,15 @@ class DetailedAnalysisFrag : Fragment() {
                 mainView?.tv_live_price?.setTextColor(ContextCompat.getColor(ctx, R.color.md_white_1000))
                 mainView?.tv_usd_value?.setTextColor(ContextCompat.getColor(ctx, R.color.md_white_1000))
 
-                mainView?.tv_live_price?.text = formatPrice(newPrice)
-                mainView?.tv_usd_value?.text = "$" + formatPrice(newUSDPrice)
+                // No price yet (offline / rate limited): show a dash, not "0"
+                mainView?.tv_live_price?.text = data.coinSelected + "/" + data.currencySelected +
+                        " " + (if (newPrice > 0f) formatPrice(newPrice) else "—")
+                if (data.currencySelected.contains("USD")) {
+                    showUsdLine(false)
+                } else {
+                    mainView?.tv_usd_value?.text = data.coinSelected + "/USD $" + formatPrice(newUSDPrice)
+                    showUsdLine(true)
+                }
             } catch (e: Exception) {
 
             }
@@ -930,6 +970,12 @@ class DetailedAnalysisFrag : Fragment() {
         }
     }
 
+    // Automatic retries after a failed chart load, counted per coin/period so
+    // switching charts starts with a full budget
+    private var failedLoadRetries = 0
+    private var failedLoadKey = ""
+    private val MAX_FAILED_LOAD_RETRIES = 3
+
     private suspend fun executeGraphUpdate(
             position: Int,
             coin: String,
@@ -977,6 +1023,15 @@ class DetailedAnalysisFrag : Fragment() {
             updateDataSourceLabel()
             Log.d("DEBUG", "Finished getting data")
             if (ticks.size < 10) {
+                val loadKey = "$coin/$currency/$position"
+                if (loadKey != failedLoadKey) {
+                    failedLoadKey = loadKey
+                    failedLoadRetries = 0
+                }
+                val willRetry = failedLoadRetries < MAX_FAILED_LOAD_RETRIES
+                ChartListAdapter.data.failedText =
+                        if (willRetry) "Couldn't load chart data. Retrying in a moment…"
+                        else "Couldn't load chart data. Pull down to retry."
                 activity?.runOnUiThread {
                     updateChartStatus(ChartStatusData.Status.UPDATE_FAILED, ChartStatusData.Type.MAIN_CHART)
                     for (overlay in OverlayAdapter.data.list) {
@@ -989,15 +1044,33 @@ class DetailedAnalysisFrag : Fragment() {
 
                     mainView?.b_drawer?.setImageResource(R.drawable.menu_red)
                     mainView?.b_drawer?.isClickable = false
+                    mainView?.tv_data_source?.text = "No data"
 
                     mainView?.swipe_to_refresh_market_cap?.isRefreshing = false
                     mainView?.spinner_coin_type?.isEnabled = true
                     mainView?.spinner_time_period?.isEnabled = true
                 }
 
+                // Usually a rate limit: try again by ourselves a couple of times,
+                // as long as the user is still looking at the same chart
+                // (CoinGecko's limit resets within about a minute: wait 20s, 40s, 60s)
+                if (willRetry) {
+                    failedLoadRetries++
+                    val attempt = failedLoadRetries
+                    kotlinx.coroutines.delay(20_000L * attempt)
+                    if (failedLoadKey == loadKey && failedLoadRetries == attempt
+                            && coin == data.coinSelected && currency == data.currencySelected
+                            && position == data.saved_time_period
+                            && data.lastTicks.size < 10) {
+                        println("Retrying failed chart load ($attempt/$MAX_FAILED_LOAD_RETRIES)")
+                        executeGraphUpdate(position, coin, exchange, currency, true, runTA)
+                    }
+                }
 
                 return
             } else {
+                failedLoadRetries = 0
+                failedLoadKey = ""
                 println("Doing TA $position")
                 DetailedAnalysisFrag.data.taDataLock.lock()
                 data.all_ta[position].clearAll()
@@ -1089,12 +1162,11 @@ class DetailedAnalysisFrag : Fragment() {
                     else -> ContextCompat.getColor(ctx, R.color.md_white_1000)
                 }
                 mainView?.tv_live_price?.setTextColor(color)
-                val diff = "%.6f".format(newPrice - oldPrice)
+                val diff = formatDiff(newPrice - oldPrice, newPrice)
                 mainView?.tv_live_price?.text = data.coinSelected + "/" + data.currencySelected +
                         " " + formatPrice(newPrice) + "(" + diff + ")"
                 if (data.currencySelected.contains("USD")) {
-                    mainView?.tv_usd_value?.setTextColor(color)
-                    mainView?.tv_usd_value?.text = mainView?.tv_live_price?.text
+                    showUsdLine(false)
                 }
                 data.currentCoinRatio = newPrice
             } catch (e: Exception) {
@@ -1287,6 +1359,17 @@ class DetailedAnalysisFrag : Fragment() {
     }
 
     // Comma-grouped price display, e.g. 79,249.00; small-cap coins keep more decimals
+    // USD pairs show one price line; other pairs add a USD conversion line
+    private fun showUsdLine(show: Boolean) {
+        mainView?.tv_usd_value?.visibility = if (show) View.VISIBLE else View.GONE
+    }
+
+    // Price change with decimals that match the price's magnitude, so float
+    // noise like -0.010002 on a $68 coin reads as -0.01
+    private fun formatDiff(diff: Float, price: Float): String =
+            if (Math.abs(price) >= 1f) "%+.2f".format(Locale.US, diff)
+            else "%+.6f".format(Locale.US, diff)
+
     private fun formatPrice(value: Float): String {
         val nf = java.text.NumberFormat.getNumberInstance(Locale.US)
         if (value >= 1f) {

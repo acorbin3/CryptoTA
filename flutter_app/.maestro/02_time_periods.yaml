@@ -1,0 +1,38 @@
+appId: com.backflippedstudios.cryptota
+name: Switch chart time periods
+---
+- launchApp
+- extendedWaitUntil:
+    visible: { id: "combined_chart" }
+    timeout: 30000
+- tapOn: { id: "spinner_time_period" }
+- takeScreenshot: shots/02_period_dropdown
+- tapOn: "1H"
+- extendedWaitUntil:
+    visible: { id: "combined_chart", text: "[\\s\\S]* 1H chart[\\s\\S]*" }
+    timeout: 30000
+- takeScreenshot: shots/02_period_1H
+- tapOn: { id: "spinner_time_period" }
+- tapOn: "1D"
+- extendedWaitUntil:
+    visible: { id: "combined_chart", text: "[\\s\\S]* 1D chart[\\s\\S]*" }
+    timeout: 30000
+- takeScreenshot: shots/02_period_1D
+- tapOn: { id: "spinner_time_period" }
+- tapOn: "1W"
+- extendedWaitUntil:
+    visible: { id: "combined_chart", text: "[\\s\\S]* 1W chart[\\s\\S]*" }
+    timeout: 30000
+- takeScreenshot: shots/02_period_1W
+- tapOn: { id: "spinner_time_period" }
+- tapOn: "4H"
+- extendedWaitUntil:
+    visible: { id: "combined_chart", text: "[\\s\\S]* 4H chart[\\s\\S]*" }
+    timeout: 30000
+- takeScreenshot: shots/02_period_4H
+- tapOn: { id: "spinner_time_period" }
+- tapOn: "15M"
+- extendedWaitUntil:
+    visible: { id: "combined_chart", text: "[\\s\\S]* 15M chart[\\s\\S]*" }
+    timeout: 30000
+- takeScreenshot: shots/02_period_15M

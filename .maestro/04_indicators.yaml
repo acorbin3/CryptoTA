@@ -1,0 +1,32 @@
+appId: com.backflippedstudios.cryptota
+name: Open the indicator drawer and toggle indicators
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil:
+    visible: { id: ".*tv_live_price", text: ".*/USD .*" }
+    timeout: 90000
+- tapOn: { id: ".*b_drawer" }
+- assertVisible: "Volume Bars"
+- assertVisible: "Average Directional Index"
+- tapOn: { id: ".*sOverlaySelect", index: 0 }
+- takeScreenshot: shots/04_volume_on
+- tapOn: { id: ".*sOverlaySelect", index: 1 }
+- takeScreenshot: shots/04_adx_on
+- swipe:
+    start: 50%, 90%
+    end: 50%, 75%
+- takeScreenshot: shots/04_drawer_scrolled
+# while open, the drawer button is replaced by the collapse arrow
+- tapOn: "used to remove overlays tray"
+# KNOWN BUG: the arrow has no click handler, so this currently fails
+- assertNotVisible: "CCI"
+- takeScreenshot: shots/04_drawer_closed
+# toggles survive a relaunch
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible: { id: ".*tv_live_price", text: ".*/USD .*" }
+    timeout: 90000
+- takeScreenshot: shots/04_after_relaunch

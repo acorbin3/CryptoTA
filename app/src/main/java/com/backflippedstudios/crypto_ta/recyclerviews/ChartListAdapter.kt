@@ -45,6 +45,8 @@ class ChartListAdapter(var context: Context, var list: ArrayList<ChartStatusData
 
 
     object data {
+        @Volatile
+        var failedText: String = "Couldn't load chart data. Pull down to retry."
         var charts: HashMap<Overlay.Kind, Any> = HashMap()
         var status: ChartStatusData.Status = ChartStatusData.Status.LOADING
         var maxCharts: Int = 8
@@ -140,7 +142,7 @@ class ChartListAdapter(var context: Context, var list: ArrayList<ChartStatusData
 
             }
             ChartStatusData.Status.UPDATE_FAILED -> {
-                combinedViewHolder.chart.setNoDataText("Coin failed, please choose another coin/exchange")
+                combinedViewHolder.chart.setNoDataText(data.failedText)
                 data.status = ChartStatusData.Status.LOADING_COMPLETE
             }
             ChartStatusData.Status.INTERNET_OUT -> {
@@ -293,7 +295,15 @@ class ChartListAdapter(var context: Context, var list: ArrayList<ChartStatusData
         dstVals[Matrix.MSCALE_X] = srcVals[Matrix.MSCALE_X]
         dstVals[Matrix.MTRANS_X] = srcVals[Matrix.MTRANS_X]
         dstMatrix.setValues(dstVals)
-        combinedViewHolder.chart.setViewPortOffsets(0F, 0F, 0F, 0F)
+        // The live price text floats over the top-right of the main chart. Start
+        // the plot (and its legend) below it: one line for USD pairs, two otherwise.
+        var topBandPx = 0F
+        if (list[position].type == ChartStatusData.Type.MAIN_CHART) {
+            val bandDp = if (DetailedAnalysisFrag.data.currencySelected.contains("USD")) 40F else 64F
+            topBandPx = bandDp * context.resources.displayMetrics.density
+            combinedViewHolder.chart.legend.yOffset = bandDp
+        }
+        combinedViewHolder.chart.setViewPortOffsets(0F, topBandPx, 0F, 0F)
         combinedViewHolder.chart.viewPortHandler.refresh(dstMatrix, combinedViewHolder.chart, true)
 
         data.charts[list[position].kind] = combinedViewHolder.chart
@@ -402,6 +412,7 @@ class ChartListAdapter(var context: Context, var list: ArrayList<ChartStatusData
                                         timeStr = XAxisValueFormatter.formatMonthDateYearTime(curTick)
                                     }
                                 }
+                                timeStr = timeStr.replace("\n", "  ")
                                 legendList.add(LegendEntry(timeStr, Legend.LegendForm.NONE, 9f, Float.NaN, null, 0))
                             }
                             (data.charts[chartStatusData.kind] as CombinedChart).legend.setCustom(legendList)
