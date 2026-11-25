@@ -19,7 +19,7 @@ PRICE ALERTS AND THE MARKET
 Set a price alert and put your phone down. Crypto-TA checks prices in the background and sends a notification once the coin has crossed your price. iOS decides how often background checks run, so an alert can arrive some minutes after the price moves. The market cap tab lists the top coins with their 24-hour and 7-day trends, and your favorites stay at the top.
 
 YOUR DATA
-You don't need an account, and the app has no ads. Your settings, favorites and alerts stay on your device. The app sends usage statistics and crash reports, with no account or name attached, so we can find and fix problems.
+You don't need an account, and the app has no ads. Your settings, favorites and alerts stay on your device. The app sends usage statistics and crash reports, with no account or name attached, so we can find and fix problems. You can turn this off in the app's menu.
 
 Market data comes from Coinbase and CoinGecko.
 

@@ -305,7 +305,7 @@ class AppState extends ChangeNotifier {
 
   void _subscribeFeed() {
     if (_disposedTimers) return;
-    if (const ['USD', 'BTC', 'EUR'].contains(currency)) {
+    if (currencies.contains(currency)) {
       _feed.subscribe('${coinSymbol.toUpperCase()}-$currency');
     } else {
       _feed.stop();

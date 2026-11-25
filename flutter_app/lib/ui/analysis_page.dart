@@ -83,6 +83,22 @@ class _AnalysisPageState extends State<AnalysisPage>
     }
   }
 
+  /// Usage statistics and crash reports, on by default. See [Analytics].
+  Future<void> _toggleUsageStatistics() async {
+    final on = !Analytics.userEnabled;
+    await Analytics.setUserEnabled(on);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          on
+              ? 'Usage statistics and crash reports are on'
+              : 'Usage statistics and crash reports are off',
+        ),
+      ),
+    );
+  }
+
   Future<void> _openPage(String url) async {
     Analytics.log('open_legal_page', {'page': url.split('/').last});
     var opened = false;
@@ -328,6 +344,23 @@ class _AnalysisPageState extends State<AnalysisPage>
                       PopupMenuItem(
                         value: _feedback,
                         child: const Text('Send feedback'),
+                      ),
+                      PopupMenuItem(
+                        value: _toggleUsageStatistics,
+                        child: Row(
+                          children: [
+                            const Expanded(
+                              child: Text('Share usage statistics'),
+                            ),
+                            const SizedBox(width: 12),
+                            Icon(
+                              Analytics.userEnabled
+                                  ? Icons.check_box
+                                  : Icons.check_box_outline_blank,
+                              size: 22,
+                            ),
+                          ],
+                        ),
                       ),
                       PopupMenuItem(
                         value: () => _openPage(_privacyUrl),

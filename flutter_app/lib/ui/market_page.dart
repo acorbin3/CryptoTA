@@ -60,17 +60,20 @@ class _MarketPageState extends State<MarketPage>
               : ListView.builder(
                   padding: const EdgeInsets.only(top: 4, bottom: 24),
                   physics: const AlwaysScrollableScrollPhysics(),
-                  itemCount: list.length,
-                  itemBuilder: (context, i) => _MarketCard(
-                    coin: list[i],
-                    favorite: state.favorites.contains(list[i].symbol),
-                    onTap: () {
-                      state.selectPair(list[i].symbol, 'USD');
-                      widget.onOpenChart();
-                    },
-                    onLongPress: () => _showAlertDialog(context, list[i]),
-                    onFavorite: () => state.toggleFavorite(list[i].symbol),
-                  ),
+                  itemCount: list.length + 1,
+                  itemBuilder: (context, i) => i == list.length
+                      ? const _DataCredit()
+                      : _MarketCard(
+                          coin: list[i],
+                          favorite: state.favorites.contains(list[i].symbol),
+                          onTap: () {
+                            state.selectPair(list[i].symbol, 'USD');
+                            widget.onOpenChart();
+                          },
+                          onLongPress: () => _showAlertDialog(context, list[i]),
+                          onFavorite: () =>
+                              state.toggleFavorite(list[i].symbol),
+                        ),
                 ),
         );
       },
@@ -161,6 +164,26 @@ String _plain(double v) {
 String _supply(double v) {
   final s = formatFull(v, 3);
   return s.contains('.') ? s.replaceFirst(RegExp(r'\.?0+$'), '') : s;
+}
+
+/// Credit for the market list's data, shown under the last coin.
+class _DataCredit extends StatelessWidget {
+  const _DataCredit();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 14, 8, 0),
+      child: Semantics(
+        identifier: 'tv_market_credit',
+        child: const Text(
+          'Market data provided by CoinGecko',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.white54, fontSize: 12.5),
+        ),
+      ),
+    );
+  }
 }
 
 class _MarketCard extends StatelessWidget {
