@@ -24,7 +24,7 @@ FIND OUT IF AN IDEA HOLDS UP
 Curious whether a MACD cross would have worked on this chart? One tap runs six strategies against the candles on screen and ranks each one against buy and hold, with its profit, drawdown and win rate. Show the buy and sell points on the chart and you can see where a strategy went right or wrong.
 
 STOP WATCHING THE PRICE ALL DAY
-Set a price alert and put your phone down. You get a notification when the coin crosses your price. The market cap tab lists the top coins with their 24-hour and 7-day trends, and your favourites stay at the top.
+Set a price alert and put your phone down. You get a notification when the coin crosses your price. The Markets tab lists the top coins with their price, 24-hour change and 7-day trend, and your favourites stay at the top.
 
 NOTHING TO SIGN UP FOR
 You don't need an account. The app has no ads, and your settings, favourites and alerts stay on your device. It sends usage statistics and crash reports, with no account or name attached, so problems can be found and fixed.
