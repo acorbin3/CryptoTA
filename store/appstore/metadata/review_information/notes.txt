@@ -2,7 +2,7 @@ Crypto-TA is a charting and technical-analysis information app. It does not trad
 
 Market data is read from the public Coinbase and CoinGecko APIs.
 
-Background mode (fetch): used only to check the user's own price alerts and refresh the coin list, then post a local notification when an alert's price is crossed. Notification permission is requested only when the user sets their first alert (Market Cap tab, long-press a coin).
+Background mode (fetch): used only to check the user's own price alerts and refresh the coin list, then post a local notification when an alert's price is crossed. Notification permission is requested only when the user sets their first alert (Market Cap tab, long-press a coin). Saved alerts are listed from the "price alerts" row at the top of that tab, where each can be deleted. If notifications are declined, the app says the alert cannot notify and links to Settings.
 
 Analytics: Firebase Analytics and Crashlytics collect anonymous usage events and crash reports. The advertising identifier is not used (Firebase is built without IDFA support) and the app does not track users. Users can turn both off on the chart screen: More menu (three dots, bottom left), Share usage statistics.
 

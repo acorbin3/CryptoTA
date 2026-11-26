@@ -34,6 +34,14 @@ Future<void> showBacktestDialog(BuildContext context, AppState state) async {
         child: ListView(
           shrinkWrap: true,
           children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 0, 24, 4),
+              child: Text(
+                'Results on past prices, without fees. '
+                'They do not predict future results.',
+                style: TextStyle(color: Colors.white60, fontSize: 12.5),
+              ),
+            ),
             for (var i = 0; i < results.length; i++)
               ListTile(
                 dense: true,

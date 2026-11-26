@@ -70,6 +70,9 @@ class AppState extends ChangeNotifier {
   String? marketStatus;
   Set<String> favorites = {};
 
+  /// Price alerts still waiting to fire. See [refreshAlerts].
+  List<PriceAlert> alerts = [];
+
   // ---- selection ----
   String coinSymbol = 'eth';
   String currency = 'USD';
@@ -122,6 +125,7 @@ class AppState extends ChangeNotifier {
     resume();
     unawaited(loadChart(reset: true));
     unawaited(loadMarkets());
+    unawaited(refreshAlerts());
   }
 
   void _indexCoins() {
@@ -259,7 +263,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addAlert(PriceAlert alert) async {
+  /// Saves [alert] and asks for notification permission if it has not been
+  /// asked yet. Returns false when notifications are not allowed, so the
+  /// alert is saved but cannot notify until they are turned on.
+  Future<bool> addAlert(PriceAlert alert) async {
     await PriceAlertStore.add(alert);
     final allowed = await requestNotificationPermission();
     Analytics.log('set_price_alert', {
@@ -267,6 +274,25 @@ class AppState extends ChangeNotifier {
       'direction': alert.above ? 'above' : 'below',
       'notifications_allowed': allowed ? 1 : 0,
     });
+    await refreshAlerts();
+    return allowed;
+  }
+
+  Future<void> removeAlert(PriceAlert alert) async {
+    await PriceAlertStore.remove(alert);
+    Analytics.log('remove_price_alert', {'coin': alert.symbol});
+    await refreshAlerts();
+  }
+
+  /// Reads the saved alerts again. A background check removes an alert once
+  /// it has fired, so the list can shrink while the app is not looking.
+  Future<void> refreshAlerts() async {
+    try {
+      alerts = await PriceAlertStore.load();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Could not read price alerts: $e');
+    }
   }
 
   // ------------------------------------------------------------- selection

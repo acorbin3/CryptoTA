@@ -74,7 +74,7 @@ class _AnalysisPageState extends State<AnalysisPage>
     final uri = Uri(
       scheme: 'mailto',
       path: 'hello@backflippedstudios.com',
-      query: 'subject=${Uri.encodeComponent('CryptoTA Feedback (v3.0.0)')}',
+      query: 'subject=${Uri.encodeComponent('Crypto-TA feedback')}',
     );
     if (!await launchUrl(uri) && mounted) {
       ScaffoldMessenger.of(

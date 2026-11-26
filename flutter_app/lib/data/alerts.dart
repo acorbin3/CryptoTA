@@ -41,6 +41,21 @@ class PriceAlertStore {
     alerts.add(alert);
     await save(alerts);
   }
+
+  /// Removes the first saved alert equal to [alert], if it is still there
+  /// (a background check may already have fired and removed it).
+  static Future<void> remove(PriceAlert alert) async {
+    final alerts = await load();
+    final i = alerts.indexWhere(
+      (a) =>
+          a.geckoId == alert.geckoId &&
+          a.above == alert.above &&
+          a.threshold == alert.threshold,
+    );
+    if (i < 0) return;
+    alerts.removeAt(i);
+    await save(alerts);
+  }
 }
 
 final _notifications = FlutterLocalNotificationsPlugin();
@@ -82,6 +97,31 @@ Future<bool> requestNotificationPermission() async {
     }
   } catch (e) {
     debugPrint('Notification permission failed: $e');
+  }
+  return true;
+}
+
+/// Whether notifications can be shown right now, without asking. True when
+/// it cannot be determined.
+Future<bool> notificationsAllowed() async {
+  try {
+    await _initNotifications();
+    final ios = _notifications
+        .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin
+        >();
+    if (ios != null) {
+      return (await ios.checkPermissions())?.isEnabled ?? true;
+    }
+    final android = _notifications
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (android != null) {
+      return await android.areNotificationsEnabled() ?? true;
+    }
+  } catch (e) {
+    debugPrint('Notification check failed: $e');
   }
   return true;
 }

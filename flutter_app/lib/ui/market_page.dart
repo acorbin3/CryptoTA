@@ -1,8 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'dialogs.dart';
 
 import '../chart/painters.dart';
+import '../data/alerts.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
 
@@ -30,6 +34,8 @@ class _MarketPageState extends State<MarketPage>
       listenable: state,
       builder: (context, _) {
         final list = state.sortedMarkets;
+        // A row above the coins while there are alerts waiting to fire.
+        final lead = state.alerts.isEmpty ? 0 : 1;
         return RefreshIndicator(
           onRefresh: () => state.loadMarkets(force: true),
           child: list.isEmpty
@@ -60,20 +66,27 @@ class _MarketPageState extends State<MarketPage>
               : ListView.builder(
                   padding: const EdgeInsets.only(top: 4, bottom: 24),
                   physics: const AlwaysScrollableScrollPhysics(),
-                  itemCount: list.length + 1,
-                  itemBuilder: (context, i) => i == list.length
-                      ? const _DataCredit()
-                      : _MarketCard(
-                          coin: list[i],
-                          favorite: state.favorites.contains(list[i].symbol),
-                          onTap: () {
-                            state.selectPair(list[i].symbol, 'USD');
-                            widget.onOpenChart();
-                          },
-                          onLongPress: () => _showAlertDialog(context, list[i]),
-                          onFavorite: () =>
-                              state.toggleFavorite(list[i].symbol),
-                        ),
+                  itemCount: list.length + 1 + lead,
+                  itemBuilder: (context, index) {
+                    if (index < lead) {
+                      return _AlertsRow(
+                        count: state.alerts.length,
+                        onTap: () => _showAlertsList(context),
+                      );
+                    }
+                    final i = index - lead;
+                    if (i == list.length) return const _DataCredit();
+                    return _MarketCard(
+                      coin: list[i],
+                      favorite: state.favorites.contains(list[i].symbol),
+                      onTap: () {
+                        state.selectPair(list[i].symbol, 'USD');
+                        widget.onOpenChart();
+                      },
+                      onLongPress: () => _showAlertDialog(context, list[i]),
+                      onFavorite: () => state.toggleFavorite(list[i].symbol),
+                    );
+                  },
                 ),
         );
       },
@@ -96,12 +109,27 @@ class _MarketPageState extends State<MarketPage>
         );
         return;
       }
-      await state.addAlert(PriceAlert(coin.symbol, coin.id, above, threshold));
+      final allowed = await state.addAlert(
+        PriceAlert(coin.symbol, coin.id, above, threshold),
+      );
+      final what =
+          '${coin.symbol} ${above ? 'above' : 'below'} \$${_plain(threshold)}';
+      if (allowed) {
+        messenger.showSnackBar(SnackBar(content: Text('Alert set: $what')));
+        return;
+      }
+      // Saved, but it cannot notify: say so instead of claiming it is set.
       messenger.showSnackBar(
         SnackBar(
-          content: Text(
-            'Alert set: ${coin.symbol} ${above ? 'above' : 'below'} \$${_plain(threshold)}',
-          ),
+          duration: const Duration(seconds: 8),
+          persist: false,
+          content: Text('Alert saved for $what, but $notificationsOffText'),
+          action: Platform.isIOS
+              ? SnackBarAction(
+                  label: 'Settings',
+                  onPressed: openNotificationSettings,
+                )
+              : null,
         ),
       );
     }
@@ -143,6 +171,152 @@ class _MarketPageState extends State<MarketPage>
             child: const Text('Above'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The saved alerts, each with a button to take it off the list.
+Future<void> _showAlertsList(BuildContext context) async {
+  final state = AppState.instance;
+  await state.refreshAlerts();
+  if (!context.mounted) return;
+  final allowed = notificationsAllowed();
+  await showDialog<void>(
+    context: context,
+    builder: (context) => ListenableBuilder(
+      listenable: state,
+      builder: (context, _) => AlertDialog(
+        title: const Text('Price alerts'),
+        contentPadding: const EdgeInsets.only(top: 8),
+        content: SizedBox(
+          width: 360,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              FutureBuilder<bool>(
+                future: allowed,
+                builder: (context, snapshot) => snapshot.data == false
+                    ? const _NotificationsOffNote()
+                    : const SizedBox.shrink(),
+              ),
+              if (state.alerts.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(24, 8, 24, 8),
+                  child: Text('No price alerts. Long-press a coin to set one.'),
+                ),
+              for (final alert in state.alerts)
+                ListTile(
+                  dense: true,
+                  contentPadding: const EdgeInsets.only(left: 24, right: 8),
+                  title: Text(
+                    '${alert.symbol} ${alert.above ? 'above' : 'below'} '
+                    '\$${_plain(alert.threshold)}',
+                    style: const TextStyle(fontSize: 15),
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Delete alert',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => state.removeAlert(alert),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => closeDialog(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+const notificationsOffText =
+    'notifications are turned off for Crypto-TA. '
+    'Turn them on in Settings to be notified.';
+
+/// Opens this app's page in the Settings app (iOS).
+Future<void> openNotificationSettings() async {
+  try {
+    await launchUrl(Uri.parse('app-settings:'));
+  } catch (e) {
+    debugPrint('Could not open Settings: $e');
+  }
+}
+
+class _NotificationsOffNote extends StatelessWidget {
+  const _NotificationsOffNote();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 12, 4),
+      child: Row(
+        children: [
+          const Expanded(
+            child: Text(
+              'These alerts cannot notify you: $notificationsOffText',
+              style: TextStyle(color: Colors.amber, fontSize: 13),
+            ),
+          ),
+          if (Platform.isIOS)
+            const TextButton(
+              onPressed: openNotificationSettings,
+              child: Text('Settings'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown above the coins while alerts are waiting: how many, and a way in
+/// to the list where they can be deleted.
+class _AlertsRow extends StatelessWidget {
+  final int count;
+  final VoidCallback onTap;
+  const _AlertsRow({required this.count, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      color: const Color(0xFF212121),
+      child: Material(
+        color: Colors.transparent,
+        child: Semantics(
+          identifier: 'b_price_alerts',
+          button: true,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.notifications_active_outlined,
+                    color: Colors.white70,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      count == 1 ? '1 price alert' : '$count price alerts',
+                      style: const TextStyle(color: Colors.white, fontSize: 15),
+                    ),
+                  ),
+                  const Text(
+                    'Manage',
+                    style: TextStyle(color: Color(0xFFFF4081), fontSize: 15),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

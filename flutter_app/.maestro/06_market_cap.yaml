@@ -25,6 +25,17 @@ name: Market cap list, favorites, price alert, jump to chart
 - tapOn: "Above"
 - assertVisible: "Alert set: BTC above.*"
 - takeScreenshot: shots/06_alert_set
+- scrollUntilVisible:
+    element: { id: "b_price_alerts" }
+    direction: UP
+- assertVisible: "1 price alert[\\s\\S]*"
+- tapOn: { id: "b_price_alerts" }
+- assertVisible: "BTC above .*"
+- takeScreenshot: shots/06_alert_list
+- tapOn: "Delete alert"
+- assertVisible: "No price alerts.*"
+- tapOn: "Close"
+- assertNotVisible: "1 price alert[\\s\\S]*"
 - longPressOn: "Bitcoin"
 - tapOn: { id: "et_alert_price" }
 - eraseText: 40

@@ -1,0 +1,22 @@
+appId: com.backflippedstudios.cryptota
+name: Price alert with notifications denied says it cannot notify
+---
+- launchApp:
+    clearState: true
+    permissions: { notifications: deny }
+- extendedWaitUntil:
+    visible: { id: "combined_chart" }
+    timeout: 60000
+- tapOn: "MARKET CAP[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "Bitcoin"
+    timeout: 90000
+- longPressOn: "Bitcoin"
+- tapOn: "Above"
+- assertVisible: "Alert saved for BTC above[\\s\\S]*notifications are turned off[\\s\\S]*"
+- takeScreenshot: shots/08_alert_saved_notifications_off
+- tapOn: { id: "b_price_alerts" }
+- assertVisible: "These alerts cannot notify you[\\s\\S]*"
+- assertVisible: "BTC above .*"
+- takeScreenshot: shots/08_alert_list_notifications_off
+- tapOn: "Close"

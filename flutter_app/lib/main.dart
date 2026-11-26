@@ -95,6 +95,7 @@ class _HomePageState extends State<HomePage>
       app.resume();
       app.loadChart();
       app.loadMarkets();
+      app.refreshAlerts();
     } else if (state == AppLifecycleState.paused) {
       app.pause();
     }
