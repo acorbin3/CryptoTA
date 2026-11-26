@@ -401,7 +401,18 @@ class _AnalysisPageState extends State<AnalysisPage>
     return Semantics(
       identifier: 'combined_chart',
       label: '${state.pairLabel} ${state.interval.label} chart',
-      child: PriceChart(state: state),
+      child: Stack(
+        children: [
+          PriceChart(state: state),
+          if (state.loadingOlder)
+            const Positioned(
+              left: 0,
+              top: 0,
+              right: 0,
+              child: LinearProgressIndicator(minHeight: 2),
+            ),
+        ],
+      ),
     );
   }
 }

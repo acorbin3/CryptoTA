@@ -271,6 +271,50 @@ class Api {
     return CandleLoad(candles, 'CoinGecko');
   }
 
+  /// Coinbase candles for [interval] that end before [before] (epoch
+  /// seconds): the page of history to the left of what the chart has.
+  /// Empty when there is no earlier history, null when the request failed.
+  Future<List<Candle>?> fetchOlderCandles(
+    Coin coin,
+    String currency,
+    ChartInterval interval,
+    int before,
+  ) async {
+    final product = '${coin.symbol.toUpperCase()}-${currency.toUpperCase()}';
+    final g = interval.cbGranularity;
+    final pages = (interval.seconds / g).ceil().clamp(1, 4);
+    final requests = <Future<String?>>[];
+    var end = before - g;
+    for (var p = 0; p < pages; p++) {
+      final start = end - 299 * g;
+      requests.add(
+        getJson(
+          '$_coinbase/products/$product/candles?granularity=$g'
+          '&start=${_iso(start)}&end=${_iso(end)}',
+        ),
+      );
+      end = start - g;
+    }
+    final bodies = await Future.wait(requests);
+    if (bodies.first == null) return null;
+    final rows = <dynamic>[];
+    for (final body in bodies) {
+      if (body == null) continue;
+      try {
+        rows.addAll(jsonDecode(body) as List);
+      } catch (_) {}
+    }
+    final raw = parseCoinbaseCandles(rows, g);
+    if (raw.isEmpty) return [];
+    final candles = aggregateCandles(raw, interval.seconds);
+    // a rolled-up candle whose first small candles were not fetched is
+    // incomplete; the next page will bring it whole
+    if (candles.length > 1 && candles.first.time != raw.first.time) {
+      candles.removeAt(0);
+    }
+    return candles;
+  }
+
   List<Candle>? _cached(String key) {
     final hit = _candleCache[key];
     if (hit != null && _now - hit.$1 < _memCacheMs) return hit.$2;

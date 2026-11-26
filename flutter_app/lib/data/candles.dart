@@ -194,3 +194,51 @@ List<Candle> parseGeckoOhlc(List<dynamic> rows, List<List<num>> volumes) {
   }
   return out;
 }
+
+/// Puts [older] candles in front of [current]. When the chart's candles are
+/// rolled up from smaller ones, the oldest of [current] may have been built
+/// from part of its time span, so [older] replaces it ([dropFirst]).
+/// Candles of [older] that overlap what is kept are ignored.
+List<Candle> prependOlderCandles(
+  List<Candle> current,
+  List<Candle> older, {
+  required bool dropFirst,
+}) {
+  final kept = dropFirst && current.length > 1 ? current.sublist(1) : current;
+  if (kept.isEmpty) return List.of(older);
+  final head = [
+    for (final c in older)
+      if (c.time < kept.first.time) c,
+  ];
+  if (head.isEmpty) return current;
+  // candles open at the previous close, so the join has no gap either
+  final first = kept.first;
+  final open = head.last.close;
+  return [
+    ...head,
+    Candle(
+      time: first.time,
+      period: first.period,
+      open: open,
+      high: open > first.high ? open : first.high,
+      low: open < first.low ? open : first.low,
+      close: first.close,
+      volume: first.volume,
+    ),
+    ...kept.skip(1),
+  ];
+}
+
+/// A refresh returns only the newest candles. Keeps the earlier history
+/// already in [existing] in front of [fresh]; if the two no longer overlap
+/// (the app was away for a long time) the old history is dropped.
+List<Candle> mergeRefreshedCandles(List<Candle> existing, List<Candle> fresh) {
+  if (existing.isEmpty || fresh.isEmpty) return fresh;
+  final from = fresh.first.time;
+  if (existing.first.time >= from || existing.last.time < from) return fresh;
+  return [
+    for (final c in existing)
+      if (c.time <= from) c,
+    ...fresh.skip(1),
+  ];
+}

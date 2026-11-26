@@ -51,6 +51,15 @@ class ChartViewport extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// [added] slots were put in front of the first one: keeps the same
+  /// candles in view.
+  void shiftBy(int added, int newTotal) {
+    total = newTotal;
+    start = (start + added).clamp(0, _maxStart).toDouble();
+    if (crosshair != null) crosshair = (crosshair! + added).clamp(0, total - 1);
+    notifyListeners();
+  }
+
   void panBy(double slots) {
     final next = (start + slots).clamp(0, _maxStart).toDouble();
     if (next == start) return;

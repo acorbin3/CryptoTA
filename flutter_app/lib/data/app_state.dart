@@ -12,6 +12,7 @@ import '../ta/overlay_defs.dart';
 import 'alerts.dart';
 import 'analytics.dart';
 import 'api.dart';
+import 'candles.dart';
 import 'live_price.dart';
 import 'models.dart';
 
@@ -83,6 +84,14 @@ class AppState extends ChangeNotifier {
   List<Candle> candles = [];
   String source = '';
   bool loading = false;
+
+  /// True while earlier candles are being fetched for the left of the chart.
+  bool loadingOlder = false;
+  bool _noOlderHistory = false;
+  int _olderRetryAt = 0;
+
+  /// Most candles kept in memory; scrolling back stops loading here.
+  static const maxCandles = 2000;
   String? failedText;
   double? livePrice;
   double priceDiff = 0;
@@ -122,6 +131,7 @@ class AppState extends ChangeNotifier {
       coinSymbol = coinBySymbol.containsKey('eth') ? 'eth' : coins.first.symbol;
     }
     _feed.onPrice = _onLivePrice;
+    viewport.addListener(_loadOlderIfNearStart);
     resume();
     unawaited(loadChart(reset: true));
     unawaited(loadMarkets());
@@ -313,16 +323,22 @@ class AppState extends ChangeNotifier {
     interval = value;
     _prefs.setInt('interval', interval.index);
     Analytics.log('select_interval', {'interval': interval.label});
-    _afterSelectionChange();
+    // The price of the coin is the same on every time period: keep it.
+    _afterSelectionChange(keepPrice: true);
   }
 
-  void _afterSelectionChange() {
+  void _afterSelectionChange({bool keepPrice = false}) {
     candles = [];
-    livePrice = null;
-    priceDiff = 0;
+    if (!keepPrice) {
+      livePrice = null;
+      priceDiff = 0;
+    }
     tradeMarkers = null;
     _failedKey = null;
     _failedRetries = 0;
+    _noOlderHistory = false;
+    _olderRetryAt = 0;
+    loadingOlder = false;
     _rebuildModel();
     _subscribeFeed();
     notifyListeners();
@@ -400,12 +416,16 @@ class AppState extends ChangeNotifier {
     _failedRetries = 0;
     failedText = null;
     final hadCandles = candles.isNotEmpty;
-    candles = result.candles;
+    // a refresh brings only the newest candles: keep earlier history
+    candles = mergeRefreshedCandles(candles, result.candles);
     source = result.source;
-    // A candle refresh must not undo a newer live price.
+    // New candles must not undo a newer live price. The last candle of a
+    // long time period can be minutes old, so after a change of period the
+    // price already on screen stays, and the candles are brought up to it.
     final live = livePrice;
-    if (hadCandles && live != null && _feed.streaming) {
+    if (live != null && (_feed.streaming || !hadCandles)) {
       _applyPriceToCandles(live);
+      if (!_feed.streaming) unawaited(_pollPrice());
     } else {
       final last = candles.last.close;
       final previous = candles.length > 1
@@ -419,6 +439,59 @@ class AppState extends ChangeNotifier {
       viewport.reset(model.slots);
     } else {
       viewport.setTotal(model.slots);
+    }
+    notifyListeners();
+  }
+
+  void _loadOlderIfNearStart() {
+    if (viewport.total > 0 && viewport.start < 30) unawaited(loadOlder());
+  }
+
+  /// Fetches the candles before the oldest one on the chart and puts them
+  /// in front, leaving the view where it is. Coinbase pairs only: the
+  /// CoinGecko fallback has no deeper history to page through.
+  Future<void> loadOlder() async {
+    final c = coin;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (c == null ||
+        _disposedTimers ||
+        loading ||
+        loadingOlder ||
+        _noOlderHistory ||
+        source != 'Coinbase' ||
+        now < _olderRetryAt ||
+        candles.length >= maxCandles) {
+      return;
+    }
+    final rolledUp = interval.seconds > interval.cbGranularity;
+    final keepFrom = rolledUp ? 1 : 0;
+    if (candles.length <= keepFrom) return;
+    final before = candles[keepFrom].time;
+    final key = '$coinSymbol/$currency/${interval.name}';
+    loadingOlder = true;
+    notifyListeners();
+    final older = await _api.fetchOlderCandles(c, currency, interval, before);
+    if (key != '$coinSymbol/$currency/${interval.name}') return;
+    loadingOlder = false;
+    if (older == null) {
+      _olderRetryAt = DateTime.now().millisecondsSinceEpoch + 15000;
+    } else if (candles.length > keepFrom && candles[keepFrom].time == before) {
+      final merged = prependOlderCandles(candles, older, dropFirst: rolledUp);
+      final added = merged.length - candles.length;
+      if (added <= 0) {
+        _noOlderHistory = true;
+      } else {
+        candles = merged;
+        final markers = tradeMarkers;
+        if (markers != null) {
+          tradeMarkers = [
+            for (final (buy, sell) in markers)
+              (buy + added, sell == null ? null : sell + added),
+          ];
+        }
+        _rebuildModel();
+        viewport.shiftBy(added, model.slots);
+      }
     }
     notifyListeners();
   }
