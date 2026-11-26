@@ -1,16 +1,17 @@
 /// Chart time periods. [cbGranularity] is the Coinbase candle size fetched
 /// and rolled up into [seconds]-wide candles.
 enum ChartInterval {
-  m1('1M', 60, 60),
-  m3('3M', 180, 60),
-  m5('5M', 300, 300),
-  m15('15M', 900, 900),
-  m30('30M', 1800, 900),
-  h1('1H', 3600, 3600),
-  h2('2H', 7200, 3600),
-  h4('4H', 14400, 3600),
-  h6('6H', 21600, 21600),
-  h12('12H', 43200, 21600),
+  // minutes and hours in lower case: "1M" reads as one month
+  m1('1m', 60, 60),
+  m3('3m', 180, 60),
+  m5('5m', 300, 300),
+  m15('15m', 900, 900),
+  m30('30m', 1800, 900),
+  h1('1h', 3600, 3600),
+  h2('2h', 7200, 3600),
+  h4('4h', 14400, 3600),
+  h6('6h', 21600, 21600),
+  h12('12h', 43200, 21600),
   d1('1D', 86400, 86400),
   d3('3D', 259200, 86400),
   w1('1W', 604800, 86400);

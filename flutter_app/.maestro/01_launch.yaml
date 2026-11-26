@@ -1,5 +1,5 @@
 appId: com.backflippedstudios.cryptota
-name: Cold launch shows chart, tabs and live price
+name: "Launch shows the chart, price, controls and navigation"
 ---
 - launchApp:
     clearState: true
@@ -7,12 +7,14 @@ name: Cold launch shows chart, tabs and live price
 - extendedWaitUntil:
     visible: { id: "combined_chart" }
     timeout: 60000
-- assertVisible: "DETAIL ANALYSIS[\\s\\S]*"
-- assertVisible: "MARKET CAP[\\s\\S]*"
+- assertVisible: "Chart[\\s\\S]*"
+- assertVisible: "Markets[\\s\\S]*"
 - extendedWaitUntil:
     visible: { id: "tv_live_price", text: ".*/USD .*" }
     timeout: 60000
 - assertVisible: { id: "spinner_time_period" }
 - assertVisible: { id: "spinner_coin_type" }
 - assertVisible: { id: "tv_data_source" }
+- assertVisible: { id: "b_drawer" }
+- assertVisible: { id: "iv_backtest" }
 - takeScreenshot: shots/01_launch

@@ -11,10 +11,13 @@ import 'viewport.dart';
 
 const double axisWidth = 62;
 const double timeAxisHeight = 34;
-const Color upColor = Color(0xFF4CAF50);
-const Color downColor = Color(0xFFF44336);
-const Color _gridColor = Color(0x44FFFFFF);
-const Color _axisText = Color(0xFFE0E0E0);
+const Color upColor = Color(0xFF2EBD85);
+const Color downColor = Color(0xFFF6465D);
+
+/// Behind every chart; the same colour as the app background.
+const Color chartBackground = Color(0xFF0B0E13);
+const Color _gridColor = Color(0x2EFFFFFF);
+const Color _axisText = Color(0xFFC3CAD5);
 
 /// "Nice" tick spacing (1, 2 or 5 × 10^n) giving roughly [target] ticks.
 double niceStep(double range, int target) {
@@ -139,7 +142,16 @@ abstract class _BasePainter extends CustomPainter {
   }
 
   /// Horizontal grid lines with value labels in the right gutter.
-  void drawValueAxis(Canvas canvas, Size size, _Scale scale, {int ticks = 5}) {
+  ///
+  /// A label that would sit under the live price tag at [avoidY] is left
+  /// out (its grid line stays), so the two never overlap.
+  void drawValueAxis(
+    Canvas canvas,
+    Size size,
+    _Scale scale, {
+    int ticks = 5,
+    double? avoidY,
+  }) {
     final grid = Paint()
       ..color = _gridColor
       ..strokeWidth = 0.5;
@@ -152,11 +164,13 @@ abstract class _BasePainter extends CustomPainter {
     while (v <= scale.max && guard++ < 50) {
       final y = scale.y(v);
       canvas.drawLine(Offset(0, y), Offset(plotW, y), grid);
-      drawText(
-        canvas,
-        formatAxisTick(v, step, decimals),
-        Offset(plotW + 4, y - 7),
-      );
+      if (avoidY == null || (y - avoidY).abs() >= 14) {
+        drawText(
+          canvas,
+          formatAxisTick(v, step, decimals),
+          Offset(plotW + 4, y - 7),
+        );
+      }
       v += step;
     }
     canvas.drawLine(Offset(plotW, 0), Offset(plotW, size.height), grid);
@@ -349,7 +363,7 @@ class PricePainter extends _BasePainter {
     final candles = model.candles;
     final bottom = size.height - timeAxisHeight;
     final plotW = size.width - axisWidth;
-    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.black);
+    canvas.drawRect(Offset.zero & size, Paint()..color = chartBackground);
     if (candles.isEmpty || plotW <= 0) return;
 
     // ---- value range over what is visible ----
@@ -386,7 +400,16 @@ class PricePainter extends _BasePainter {
     final pad = (hi - lo) * 0.04;
     final scale = _Scale(lo - pad, hi + pad, topBand, bottom - 4);
 
-    drawValueAxis(canvas, size, scale, ticks: 6);
+    final tagPrice = livePrice;
+    drawValueAxis(
+      canvas,
+      size,
+      scale,
+      ticks: 6,
+      avoidY: tagPrice != null && tagPrice >= scale.min && tagPrice <= scale.max
+          ? scale.y(tagPrice)
+          : null,
+    );
     drawVerticalGrid(canvas, size, bottom);
 
     // ---- time labels ----
@@ -561,7 +584,7 @@ class PanelPainter extends _BasePainter {
   @override
   void paint(Canvas canvas, Size size) {
     final plotW = size.width - axisWidth;
-    canvas.drawRect(Offset.zero & size, Paint()..color = Colors.black);
+    canvas.drawRect(Offset.zero & size, Paint()..color = chartBackground);
     canvas.drawLine(
       Offset.zero,
       Offset(size.width, 0),
@@ -656,8 +679,8 @@ class PanelPainter extends _BasePainter {
       old.panel != panel || old.candles != candles || old.topBand != topBand;
 }
 
-/// Tiny filled line chart for the market list, coloured by which side of
-/// the opening value each segment is on.
+/// Small line chart for the market list: one line, green when the series
+/// ends at or above where it started and red otherwise, over a soft fill.
 class SparklinePainter extends CustomPainter {
   final List<double> values;
   SparklinePainter(this.values);
@@ -670,36 +693,40 @@ class SparklinePainter extends CustomPainter {
       for (var i = 0; i < values.length; i += step) values[i],
     ];
     if (pts.last != values.last) pts.add(values.last);
-    final base = pts.first;
     var lo = pts.reduce(math.min), hi = pts.reduce(math.max);
     if (hi == lo) {
       hi += 1;
       lo -= 1;
     }
+    final color = pts.last >= pts.first ? upColor : downColor;
     double x(int i) => i / (pts.length - 1) * size.width;
     double y(double v) =>
-        size.height - 1 - (v - lo) / (hi - lo) * (size.height - 2);
-    final baseY = y(base);
-    for (var i = 0; i < pts.length - 1; i++) {
-      final a = pts[i], b = pts[i + 1];
-      final color = (a + b) / 2 >= base ? upColor : downColor;
-      canvas.drawPath(
-        Path()
-          ..moveTo(x(i), baseY)
-          ..lineTo(x(i), y(a))
-          ..lineTo(x(i + 1), y(b))
-          ..lineTo(x(i + 1), baseY)
-          ..close(),
-        Paint()..color = color.withValues(alpha: 0.38),
-      );
-      canvas.drawLine(
-        Offset(x(i), y(a)),
-        Offset(x(i + 1), y(b)),
-        Paint()
-          ..color = color
-          ..strokeWidth = 1.2,
-      );
+        size.height - 2 - (v - lo) / (hi - lo) * (size.height - 4);
+    final line = Path()..moveTo(x(0), y(pts[0]));
+    for (var i = 1; i < pts.length; i++) {
+      line.lineTo(x(i), y(pts[i]));
     }
+    final fill = Path.from(line)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(
+      fill,
+      Paint()
+        ..shader = ui.Gradient.linear(Offset.zero, Offset(0, size.height), [
+          color.withValues(alpha: 0.28),
+          color.withValues(alpha: 0),
+        ]),
+    );
+    canvas.drawPath(
+      line,
+      Paint()
+        ..color = color
+        ..strokeWidth = 1.5
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round,
+    );
   }
 
   @override

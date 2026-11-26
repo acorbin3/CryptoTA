@@ -1,5 +1,5 @@
 appId: com.backflippedstudios.cryptota
-name: Open the indicator drawer and toggle indicators
+name: "Indicator tray: groups, search, filters, and choices survive a relaunch"
 ---
 - launchApp:
     clearState: true
@@ -8,32 +8,32 @@ name: Open the indicator drawer and toggle indicators
     visible: { id: "tv_live_price", text: ".*/USD .*" }
     timeout: 60000
 - tapOn: { id: "b_drawer" }
-- assertVisible: "Volume Bars"
-- assertVisible: "Average Directional Index"
+- assertVisible: "TREND"
+- assertVisible: "Active \\(0\\)"
+- takeScreenshot: shots/04_tray
+- tapOn: { id: "et_indicator_search" }
+- inputText: "volume bars"
 - tapOn: { id: "sOverlaySelect", index: 0 }
 - takeScreenshot: shots/04_volume_on
-- tapOn: { id: "sOverlaySelect", index: 1 }
-- takeScreenshot: shots/04_adx_on
-- repeat:
-    while:
-      notVisible: "RSI"
-    commands:
-      - swipe:
-          start: 50%, 86%
-          end: 50%, 72%
-- tapOn: "RSI"
-- repeat:
-    while:
-      notVisible: "Bollinger Bands"
-    commands:
-      - swipe:
-          start: 50%, 86%
-          end: 50%, 72%
+- tapOn: "Clear search"
+- tapOn: { id: "et_indicator_search" }
+- inputText: "rsi"
+- tapOn: { id: "sOverlaySelect", index: 0 }
+- tapOn: "Clear search"
+- hideKeyboard
+- tapOn: "Volatility"
 - tapOn: "Bollinger Bands"
-- takeScreenshot: shots/04_drawer_scrolled
+- takeScreenshot: shots/04_volatility
+- tapOn: "Active \\(3\\)"
+- assertVisible: "Volume Bars"
+- assertVisible: "Bollinger Bands"
+- tapOn: "Bollinger Bands settings"
+- assertVisible: "2 to .*"
+- takeScreenshot: shots/04_settings
 - tapOn: "used to remove overlays tray"
-- assertNotVisible: "Bollinger Band Width"
+- assertNotVisible: "Active \\(3\\)"
 - assertVisible: "RSI.*"
+- assertVisible: "Indicators · 3"
 - takeScreenshot: shots/04_drawer_closed
 - stopApp
 - launchApp
@@ -41,4 +41,5 @@ name: Open the indicator drawer and toggle indicators
     visible: { id: "tv_live_price", text: ".*/USD .*" }
     timeout: 60000
 - assertVisible: "RSI.*"
+- assertVisible: "Indicators · 3"
 - takeScreenshot: shots/04_after_relaunch

@@ -1,5 +1,5 @@
 appId: com.backflippedstudios.cryptota
-name: Run the backtest scoreboard and show trades
+name: "Run the backtest scoreboard and show trades"
 ---
 - launchApp
 - extendedWaitUntil:
@@ -7,7 +7,7 @@ name: Run the backtest scoreboard and show trades
     timeout: 30000
 - tapOn: { id: "iv_backtest" }
 - extendedWaitUntil:
-    visible: ".*buy & hold.*"
+    visible: ".*Buy & hold.*"
     timeout: 20000
 - assertVisible: ".*RSI 30/70.*"
 - assertVisible: ".*MACD signal cross.*"

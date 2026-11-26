@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 
-import 'dialogs.dart';
-
 import '../data/app_state.dart';
 import '../data/models.dart';
+import 'dialogs.dart';
+import 'theme.dart';
 
-/// Searchable list of every coin against USD, BTC and ETH.
 Future<void> showCoinPicker(BuildContext context, AppState state) {
   return showDialog<void>(
     context: context,
@@ -24,78 +23,153 @@ class _CoinPickerDialog extends StatefulWidget {
 class _CoinPickerDialogState extends State<_CoinPickerDialog> {
   String _query = '';
 
-  List<(Coin, String)> _pairs() {
+  /// What the coin is priced in. Chosen once here, not once per coin.
+  late String _currency = widget.state.currency;
+
+  /// Matching coins, favourites first, each group in market-cap order.
+  List<Coin> _coins() {
+    final state = widget.state;
     final q = _query.trim().toLowerCase();
-    final out = <(Coin, String)>[];
-    for (final coin in widget.state.coins) {
-      for (final currency in AppState.currencies) {
-        if (coin.symbol.toUpperCase() == currency) continue;
-        final label = '${coin.symbol}/$currency'.toLowerCase();
-        if (q.isEmpty ||
-            label.contains(q) ||
-            coin.name.toLowerCase().contains(q)) {
-          out.add((coin, currency));
-        }
-      }
-    }
-    return out;
+    final matches = [
+      for (final coin in state.coins)
+        if (coin.symbol.toUpperCase() != _currency &&
+            (q.isEmpty ||
+                coin.symbol.contains(q) ||
+                coin.name.toLowerCase().contains(q)))
+          coin,
+    ];
+    bool fav(Coin c) => state.favorites.contains(c.symbol.toUpperCase());
+    return [...matches.where(fav), ...matches.where((c) => !fav(c))];
   }
 
   Widget _search() {
     return TextField(
       autocorrect: false,
-      decoration: const InputDecoration(
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
         hintText: 'Search coins...',
-        prefixIcon: Icon(Icons.search),
+        prefixIcon: const Icon(Icons.search, size: 20),
         isDense: true,
+        filled: true,
+        fillColor: appBackground,
+        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide.none,
+        ),
       ),
       onChanged: (v) => setState(() => _query = v),
     );
   }
 
-  Widget _results(List<(Coin, String)> pairs) {
+  Widget _quoteToggle() {
+    return Row(
+      children: [
+        const Text(
+          'Priced in',
+          style: TextStyle(color: appTextSecondary, fontSize: 13),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: SegmentedButton<String>(
+            showSelectedIcon: false,
+            style: const ButtonStyle(
+              visualDensity: VisualDensity.compact,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            segments: [
+              for (final c in AppState.currencies)
+                ButtonSegment(
+                  value: c,
+                  label: Semantics(identifier: 'quote_$c', child: Text(c)),
+                ),
+            ],
+            selected: {_currency},
+            onSelectionChanged: (s) => setState(() => _currency = s.first),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _results(List<Coin> coins) {
     final state = widget.state;
-    if (pairs.isEmpty) {
+    if (coins.isEmpty) {
       return const Center(
-        child: Text('No coins match', style: TextStyle(color: Colors.white60)),
+        child: Text(
+          'No coins match',
+          style: TextStyle(color: appTextSecondary),
+        ),
       );
     }
+    final images = {
+      for (final m in state.markets ?? const <MarketCoin>[])
+        m.symbol.toLowerCase(): m.image,
+    };
     return ListView.builder(
-      itemCount: pairs.length,
-      itemExtent: 46,
+      itemCount: coins.length,
+      itemExtent: 52,
       itemBuilder: (context, i) {
-        final (coin, currency) = pairs[i];
+        final coin = coins[i];
+        final symbol = coin.symbol.toUpperCase();
         final selected =
-            coin.symbol == state.coinSymbol && currency == state.currency;
-        return InkWell(
-          onTap: () {
-            state.selectPair(coin.symbol, currency);
-            closeDialog(context);
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22),
-            child: Row(
-              children: [
-                Text(
-                  '${coin.symbol.toUpperCase()}/$currency',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-                    color: selected
-                        ? Theme.of(context).colorScheme.primary
-                        : Colors.white,
+            coin.symbol == state.coinSymbol && _currency == state.currency;
+        final favorite = state.favorites.contains(symbol);
+        return Semantics(
+          identifier: 'coin_row_${coin.symbol}',
+          button: true,
+          selected: selected,
+          child: InkWell(
+            onTap: () {
+              state.selectPair(coin.symbol, _currency);
+              closeDialog(context);
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  CoinAvatar(
+                    symbol: coin.symbol,
+                    image: images[coin.symbol],
+                    size: 28,
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    coin.name,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(color: Colors.white54, fontSize: 13),
+                  const SizedBox(width: 12),
+                  Text(
+                    symbol,
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w600,
+                      color: selected ? appAccent : appText,
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      coin.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: appTextSecondary,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ),
+                  if (favorite)
+                    const Padding(
+                      padding: EdgeInsets.only(left: 6),
+                      child: Icon(
+                        Icons.star_rounded,
+                        color: Colors.amber,
+                        size: 18,
+                      ),
+                    ),
+                  if (selected)
+                    const Padding(
+                      padding: EdgeInsets.only(left: 6),
+                      child: Icon(Icons.check, color: appAccent, size: 20),
+                    ),
+                ],
+              ),
             ),
           ),
         );
@@ -105,27 +179,33 @@ class _CoinPickerDialogState extends State<_CoinPickerDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final pairs = _pairs();
-    // A short window (phone in landscape, or with the keyboard up) has no
-    // room for a centred dialog with a title and buttons: use all of it.
+    final coins = _coins();
     final media = MediaQuery.of(context);
-    if (media.size.height - media.viewInsets.bottom < 520) {
+    // Little height left (phone on its side, or the keyboard up): use it all.
+    if (media.size.height - media.viewInsets.bottom < 560) {
       return Dialog.fullscreen(
+        backgroundColor: appSurface,
         child: SafeArea(
           child: Column(
             children: [
-              Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Cancel',
-                    icon: const Icon(Icons.close),
-                    onPressed: () => closeDialog(context),
-                  ),
-                  Expanded(child: _search()),
-                  const SizedBox(width: 16),
-                ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 6, 16, 0),
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Cancel',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => closeDialog(context),
+                    ),
+                    Expanded(child: _search()),
+                  ],
+                ),
               ),
-              Expanded(child: _results(pairs)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 16, 4),
+                child: _quoteToggle(),
+              ),
+              Expanded(child: _results(coins)),
             ],
           ),
         ),
@@ -135,16 +215,19 @@ class _CoinPickerDialogState extends State<_CoinPickerDialog> {
       title: const Text('Select coin'),
       contentPadding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
       content: SizedBox(
-        width: 360,
-        height: 440,
+        width: 380,
+        height: 460,
         child: Column(
           children: [
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: _search(),
             ),
-            const SizedBox(height: 6),
-            Expanded(child: _results(pairs)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 6),
+              child: _quoteToggle(),
+            ),
+            Expanded(child: _results(coins)),
           ],
         ),
       ),

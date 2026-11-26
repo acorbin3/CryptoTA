@@ -1,5 +1,5 @@
 appId: com.backflippedstudios.cryptota
-name: Market cap list, favorites, price alert, jump to chart
+name: "Markets: list, details, price alert, favorites, jump to chart"
 ---
 - launchApp:
     clearState: true
@@ -7,43 +7,44 @@ name: Market cap list, favorites, price alert, jump to chart
 - extendedWaitUntil:
     visible: { id: "combined_chart" }
     timeout: 60000
-- tapOn: "MARKET CAP[\\s\\S]*"
+- tapOn: "Markets[\\s\\S]*"
 - extendedWaitUntil:
     visible: "Bitcoin"
     timeout: 90000
-- takeScreenshot: shots/06_marketcap
-- scroll
-- takeScreenshot: shots/06_marketcap_scrolled
-- tapOn: { id: "iv_favorite", index: 1 }
-- takeScreenshot: shots/06_marketcap_favorited
-- scrollUntilVisible:
-    element: "Bitcoin"
-    direction: UP
-- longPressOn: "Bitcoin"
+- takeScreenshot: shots/06_markets
+- tapOn: { id: "iv_alert", index: 0 }
 - assertVisible: "Price alert for BTC"
 - takeScreenshot: shots/06_alert_dialog
 - tapOn: "Above"
 - assertVisible: "Alert set: BTC above.*"
 - takeScreenshot: shots/06_alert_set
-- scrollUntilVisible:
-    element: { id: "b_price_alerts" }
-    direction: UP
 - assertVisible: "1 price alert[\\s\\S]*"
 - tapOn: { id: "b_price_alerts" }
 - assertVisible: "BTC above .*"
 - takeScreenshot: shots/06_alert_list
 - tapOn: "Delete alert"
-- assertVisible: "No price alerts.*"
+- assertVisible: "No price alerts yet.*"
 - tapOn: "Close"
 - assertNotVisible: "1 price alert[\\s\\S]*"
-- longPressOn: "Bitcoin"
+- tapOn: { id: "iv_alert", index: 0 }
 - tapOn: { id: "et_alert_price" }
 - eraseText: 40
 - tapOn: "Below"
 - assertVisible: "Enter a valid price"
 - takeScreenshot: shots/06_alert_invalid
+- tapOn: { id: "iv_favorite", index: 1 }
+- takeScreenshot: shots/06_markets_favorited
+- longPressOn: "Bitcoin"
+- assertVisible: "Market cap"
+- assertVisible: "24h volume"
+- takeScreenshot: shots/06_details
+- tapOn: "Open chart"
+- extendedWaitUntil:
+    visible: { id: "combined_chart", text: "BTC/USD [\\s\\S]*" }
+    timeout: 60000
+- takeScreenshot: shots/06_jump_to_chart
+- tapOn: "Markets[\\s\\S]*"
 - tapOn: "Ethereum"
 - extendedWaitUntil:
     visible: { id: "combined_chart", text: "ETH/USD [\\s\\S]*" }
     timeout: 60000
-- takeScreenshot: shots/06_jump_to_chart

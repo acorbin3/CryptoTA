@@ -225,7 +225,7 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       await Future<void>.delayed(Duration(seconds: 5 * attempt));
     }
-    marketStatus = 'Could not load market data. Pull down to retry.';
+    marketStatus = 'Could not load market data.';
     notifyListeners();
   }
 
@@ -343,7 +343,7 @@ class AppState extends ChangeNotifier {
   Future<void> loadChart({bool reset = false, bool manual = false}) async {
     final c = coin;
     if (c == null) {
-      failedText = 'No coin list yet. Pull down to retry.';
+      failedText = 'No coin list yet.';
       notifyListeners();
       return;
     }
@@ -384,7 +384,7 @@ class AppState extends ChangeNotifier {
           if (_failedKey == key) loadChart();
         });
       } else {
-        failedText = 'Could not load $pairLabel.\nPull down to retry.';
+        failedText = 'Could not load $pairLabel.';
         Analytics.log('chart_load_failed', {
           'pair': pairLabel,
           'interval': interval.label,
@@ -481,6 +481,40 @@ class AppState extends ChangeNotifier {
       low: price < last.low ? price : last.low,
     );
     candles = list;
+  }
+
+  /// True once automatic retries have stopped and the chart needs the user
+  /// to ask again.
+  bool get chartNeedsRetry {
+    final text = failedText;
+    return text != null && !text.contains('Retrying') && !loading;
+  }
+
+  /// The same for the market list.
+  bool get marketsNeedRetry {
+    final text = marketStatus;
+    return text != null &&
+        text.startsWith('Could not') &&
+        !text.contains('Retrying');
+  }
+
+  /// Market data for [symbol] (any case), once the market list has loaded.
+  MarketCoin? marketFor(String symbol) {
+    final s = symbol.toLowerCase();
+    for (final m in markets ?? const <MarketCoin>[]) {
+      if (m.symbol.toLowerCase() == s) return m;
+    }
+    return null;
+  }
+
+  /// How far the price is from the previous candle's close, in percent:
+  /// the move over the current time period.
+  double? get periodChangePercent {
+    final price = livePrice;
+    if (price == null || candles.length < 2) return null;
+    final previous = candles[candles.length - 2].close;
+    if (previous <= 0) return null;
+    return (price - previous) / previous * 100;
   }
 
   /// USD value of one unit of the selected coin, for non-USD pairs.

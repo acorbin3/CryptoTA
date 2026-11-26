@@ -1,5 +1,5 @@
 appId: com.backflippedstudios.cryptota
-name: Search for a coin and load its chart
+name: "Coin picker: search, pick, quote currency, no match"
 ---
 - launchApp
 - extendedWaitUntil:
@@ -7,11 +7,12 @@ name: Search for a coin and load its chart
     timeout: 30000
 - tapOn: { id: "spinner_coin_type" }
 - assertVisible: "Select coin"
+- assertVisible: "Priced in"
 - takeScreenshot: shots/03_coin_dialog
 - tapOn: "Search coins..."
 - inputText: "sol"
 - takeScreenshot: shots/03_coin_search
-- tapOn: "SOL/USD[\\s\\S]*"
+- tapOn: { id: "coin_row_sol" }
 - extendedWaitUntil:
     visible: { id: "tv_live_price", text: "SOL/USD .*" }
     timeout: 30000
@@ -20,9 +21,19 @@ name: Search for a coin and load its chart
     timeout: 30000
 - takeScreenshot: shots/03_coin_sol
 - tapOn: { id: "spinner_coin_type" }
+- tapOn: { id: "quote_BTC" }
+- tapOn: "Search coins..."
+- inputText: "ethereum"
+- tapOn: { id: "coin_row_eth" }
+- extendedWaitUntil:
+    visible: { id: "tv_live_price", text: "ETH/BTC .*" }
+    timeout: 30000
+- takeScreenshot: shots/03_coin_eth_btc
+- tapOn: { id: "spinner_coin_type" }
+- tapOn: { id: "quote_USD" }
 - tapOn: "Search coins..."
 - inputText: "zzzzqqq"
 - assertVisible: "No coins match"
 - takeScreenshot: shots/03_coin_nomatch
 - tapOn: "Cancel"
-- assertVisible: { id: "tv_live_price", text: "SOL/USD .*" }
+- assertVisible: { id: "tv_live_price", text: "ETH/BTC .*" }
