@@ -1,0 +1,35 @@
+appId: com.backflippedstudios.cryptota
+name: "SuperTrend, Donchian, ATR, Money Flow Index and Stochastic RSI draw"
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil:
+    visible: { id: "tv_live_price", text: ".*/USD .*" }
+    timeout: 60000
+- tapOn: { id: "b_drawer" }
+- tapOn: { id: "et_indicator_search" }
+- inputText: "supertrend"
+- tapOn: { id: "sOverlaySelect", index: 0 }
+- tapOn: "Clear search"
+- tapOn: { id: "et_indicator_search" }
+- inputText: "donchian"
+- tapOn: { id: "sOverlaySelect", index: 0 }
+- tapOn: "Clear search"
+- tapOn: { id: "et_indicator_search" }
+- inputText: "stochastic rsi"
+- tapOn: { id: "sOverlaySelect", index: 0 }
+- tapOn: "Clear search"
+- tapOn: { id: "et_indicator_search" }
+- inputText: "money flow index"
+- tapOn: { id: "sOverlaySelect", index: 0 }
+- tapOn: "Clear search"
+- tapOn: { id: "et_indicator_search" }
+- inputText: "average true"
+- tapOn: { id: "sOverlaySelect", index: 0 }
+- tapOn: "Clear search"
+- hideKeyboard
+- assertVisible: "Active \\(5\\)"
+- tapOn: "used to remove overlays tray"
+- assertVisible: "Indicators · 5"
+- takeScreenshot: shots/09_new_indicators

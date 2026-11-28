@@ -53,6 +53,11 @@ enum OverlayKind {
   simpleMovingAverage,
   zigZag,
   zeroLagEma,
+  averageTrueRange,
+  superTrend,
+  donchianChannel,
+  moneyFlowIndex,
+  stochasticRsi,
 }
 
 enum LineType { line, pivot, scatter, bar }
@@ -139,6 +144,20 @@ final List<OverlayDef> overlayDefs = [
     'Chandelier Exit Short',
     [LineDef('Chandelier Exit Short', Colors.purple.shade200, legend: 'CES')],
     params: const [ParamDef(_tf, 22, 2, 50), ParamDef('Ratio', 3, 2, 5)],
+  ),
+  OverlayDef(
+    OverlayKind.donchianChannel,
+    'Donchian Channel',
+    [
+      LineDef(
+        'Donchian Channel Middle',
+        Colors.blueGrey.shade300,
+        legend: 'DC - M',
+      ),
+      LineDef('Donchian Channel Upper', Colors.teal.shade300, legend: 'DC - U'),
+      LineDef('Donchian Channel Lower', Colors.teal.shade300, legend: 'DC - L'),
+    ],
+    params: const [ParamDef(_tf, 20, 2, 100)],
   ),
   OverlayDef(
     OverlayKind.exponentialMa,
@@ -274,6 +293,18 @@ final List<OverlayDef> overlayDefs = [
     params: const [ParamDef(_tf, 20, 2, 50)],
   ),
   OverlayDef(
+    OverlayKind.superTrend,
+    'SuperTrend',
+    [
+      LineDef('SuperTrend Up', Colors.green.shade400, legend: 'ST Up'),
+      LineDef('SuperTrend Down', Colors.red.shade400, legend: 'ST Down'),
+    ],
+    params: const [
+      ParamDef('ATR timeframe', 10, 2, 50),
+      ParamDef('Multiplier', 3, 0.5, 10, isInt: false),
+    ],
+  ),
+  OverlayDef(
     OverlayKind.zigZag,
     'ZigZag',
     [LineDef('Zig Zag', Colors.cyan.shade500)],
@@ -367,6 +398,13 @@ final List<OverlayDef> overlayDefs = [
     ],
     separateChart: true,
     params: const [ParamDef(_tf, 14, 2, 35)],
+  ),
+  OverlayDef(
+    OverlayKind.averageTrueRange,
+    'Average True Range',
+    [LineDef('Average True Range', Colors.orange.shade300, legend: 'ATR')],
+    separateChart: true,
+    params: const [ParamDef(_tf, 14, 1, 50)],
   ),
   OverlayDef(
     OverlayKind.accumulationDistribution,
@@ -499,9 +537,16 @@ final List<OverlayDef> overlayDefs = [
     [LineDef('Mass Index', Colors.blue.shade300)],
     separateChart: true,
     params: const [
-      ParamDef('EMA timeframe', 10, 1, 35),
-      ParamDef(_tf, 9, 1, 35),
+      ParamDef('EMA timeframe', 9, 1, 35),
+      ParamDef('Sum timeframe', 25, 1, 50),
     ],
+  ),
+  OverlayDef(
+    OverlayKind.moneyFlowIndex,
+    'Money Flow Index',
+    [LineDef('Money Flow Index', Colors.teal.shade300, legend: 'MFI')],
+    separateChart: true,
+    params: const [ParamDef(_tf, 14, 2, 50)],
   ),
   OverlayDef(OverlayKind.negativeVolume, 'Negative Volume', [
     LineDef('Negative Volume', Colors.red.shade700, legend: 'NVI'),
@@ -546,8 +591,8 @@ final List<OverlayDef> overlayDefs = [
     ],
     separateChart: true,
     params: const [
-      ParamDef('High timeframe', 9, 1, 35),
-      ParamDef('Low timeframe', 9, 1, 35),
+      ParamDef('High timeframe', 9, 2, 35),
+      ParamDef('Low timeframe', 9, 2, 35),
     ],
   ),
   OverlayDef(
@@ -614,6 +659,25 @@ final List<OverlayDef> overlayDefs = [
     ],
     separateChart: true,
     params: const [ParamDef(_tf, 14, 2, 50), ParamDef('SMA', 3, 1, 20)],
+  ),
+  OverlayDef(
+    OverlayKind.stochasticRsi,
+    'Stochastic RSI',
+    [
+      LineDef('Stochastic RSI K', Colors.blue.shade400, legend: 'Stoch RSI K'),
+      LineDef(
+        'Stochastic RSI D',
+        Colors.orange.shade400,
+        legend: 'Stoch RSI D',
+      ),
+    ],
+    separateChart: true,
+    params: const [
+      ParamDef('RSI timeframe', 14, 2, 50),
+      ParamDef('Stochastic timeframe', 14, 2, 50),
+      ParamDef('K smoothing', 3, 1, 20),
+      ParamDef('D smoothing', 3, 1, 20),
+    ],
   ),
   OverlayDef(
     OverlayKind.ulcerIndex,

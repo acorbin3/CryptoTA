@@ -19,6 +19,9 @@ Future<void> main() async {
   unawaited(scheduleBackgroundWork());
 }
 
+/// The most the system text size setting may enlarge text in this app.
+const maxAppTextScale = 1.5;
+
 class CryptoTaApp extends StatelessWidget {
   const CryptoTaApp({super.key});
 
@@ -28,6 +31,12 @@ class CryptoTaApp extends StatelessWidget {
       title: 'Crypto-TA',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
+      // Charts, tables of numbers and dialogs here are dense. Past this
+      // point larger system text made dialogs wrap one letter to a line.
+      builder: (context, child) => MediaQuery.withClampedTextScaling(
+        maxScaleFactor: maxAppTextScale,
+        child: child!,
+      ),
       home: const HomePage(),
     );
   }

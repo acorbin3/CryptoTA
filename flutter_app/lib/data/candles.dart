@@ -1,4 +1,4 @@
-import '../ta/candle.dart';
+import 'package:ta_core/candle.dart';
 
 const _week = 7 * 24 * 60 * 60;
 

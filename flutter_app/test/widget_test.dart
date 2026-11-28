@@ -1,5 +1,5 @@
 import 'package:cryptota/data/candles.dart';
-import 'package:cryptota/ta/candle.dart';
+import 'package:ta_core/candle.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Candle _c(int time, int period, double o, double h, double l, double c,

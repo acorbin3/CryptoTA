@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../data/app_state.dart';
-import '../ta/overlay_defs.dart';
+import 'package:ta_core/overlay_defs.dart';
 import 'dialogs.dart';
 import 'theme.dart';
 
@@ -59,6 +59,7 @@ OverlayCategory overlayCategory(OverlayKind kind) => switch (kind) {
   OverlayKind.aroonOscillator ||
   OverlayKind.ravi ||
   OverlayKind.randomWalkIndex ||
+  OverlayKind.superTrend ||
   OverlayKind.trailingStopLoss => OverlayCategory.trend,
   OverlayKind.rsi ||
   OverlayKind.macd ||
@@ -72,6 +73,7 @@ OverlayCategory overlayCategory(OverlayKind kind) => switch (kind) {
   OverlayKind.fisherTransform ||
   OverlayKind.ppo ||
   OverlayKind.dpo ||
+  OverlayKind.stochasticRsi ||
   OverlayKind.periodicalGrowthRate => OverlayCategory.momentum,
   OverlayKind.bollingerBands ||
   OverlayKind.bollingerBandWidth ||
@@ -83,12 +85,15 @@ OverlayCategory overlayCategory(OverlayKind kind) => switch (kind) {
   OverlayKind.standardError ||
   OverlayKind.variance ||
   OverlayKind.ulcerIndex ||
+  OverlayKind.averageTrueRange ||
+  OverlayKind.donchianChannel ||
   OverlayKind.massIndex => OverlayCategory.volatility,
   OverlayKind.volumeBars ||
   OverlayKind.onBalanceVolume ||
   OverlayKind.chaikinMoneyFlow ||
   OverlayKind.accumulationDistribution ||
   OverlayKind.positiveVolume ||
+  OverlayKind.moneyFlowIndex ||
   OverlayKind.negativeVolume => OverlayCategory.volume,
   OverlayKind.pivotPoint ||
   OverlayKind.deMarkPivotPoint ||
@@ -166,152 +171,164 @@ class _OverlayDrawerState extends State<OverlayDrawer> {
   Widget build(BuildContext context) {
     final entries = _entries();
     final activeCount = _defs.where(_on).length;
-    return Material(
-      color: appSurface,
-      child: Column(
-        children: [
-          const Divider(height: 1, color: appBorder),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 2, 0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 36,
-                    child: Semantics(
-                      identifier: 'et_indicator_search',
-                      child: TextField(
-                        controller: _search,
-                        autocorrect: false,
-                        textInputAction: TextInputAction.search,
-                        style: const TextStyle(fontSize: 14.5),
-                        decoration: InputDecoration(
-                          hintText: 'Search ${_defs.length} indicators',
-                          hintStyle: const TextStyle(
-                            color: appTextSecondary,
-                            fontSize: 14.5,
-                          ),
-                          prefixIcon: const Icon(Icons.search, size: 19),
-                          prefixIconConstraints: const BoxConstraints(
-                            minWidth: 36,
-                          ),
-                          suffixIcon: _query.isEmpty
-                              ? null
-                              : IconButton(
-                                  tooltip: 'Clear search',
-                                  padding: EdgeInsets.zero,
-                                  icon: const Icon(Icons.close, size: 18),
-                                  onPressed: () {
-                                    _search.clear();
-                                    _show(
-                                      () => _query = '',
-                                      keepKeyboard: true,
-                                    );
-                                  },
-                                ),
-                          isDense: true,
-                          filled: true,
-                          fillColor: appBackground,
-                          contentPadding: EdgeInsets.zero,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(9),
-                            borderSide: BorderSide.none,
+    // The tray has under half the screen. At the largest accessibility text
+    // sizes unlimited scaling clipped the search box and the filter row and
+    // left room for less than one indicator, so its text grows only so far.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.5,
+      child: Material(
+        color: appSurface,
+        child: Column(
+          children: [
+            const Divider(height: 1, color: appBorder),
+            MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.3,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 2, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 36,
+                        child: Semantics(
+                          identifier: 'et_indicator_search',
+                          child: TextField(
+                            controller: _search,
+                            autocorrect: false,
+                            textInputAction: TextInputAction.search,
+                            style: const TextStyle(fontSize: 14.5),
+                            decoration: InputDecoration(
+                              hintText: 'Search ${_defs.length} indicators',
+                              hintStyle: const TextStyle(
+                                color: appTextSecondary,
+                                fontSize: 14.5,
+                              ),
+                              prefixIcon: const Icon(Icons.search, size: 19),
+                              prefixIconConstraints: const BoxConstraints(
+                                minWidth: 36,
+                              ),
+                              suffixIcon: _query.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: 'Clear search',
+                                      padding: EdgeInsets.zero,
+                                      icon: const Icon(Icons.close, size: 18),
+                                      onPressed: () {
+                                        _search.clear();
+                                        _show(
+                                          () => _query = '',
+                                          keepKeyboard: true,
+                                        );
+                                      },
+                                    ),
+                              isDense: true,
+                              filled: true,
+                              fillColor: appBackground,
+                              contentPadding: EdgeInsets.zero,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(9),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                            onChanged: (v) =>
+                                _show(() => _query = v, keepKeyboard: true),
                           ),
                         ),
-                        onChanged: (v) =>
-                            _show(() => _query = v, keepKeyboard: true),
                       ),
                     ),
-                  ),
-                ),
-                Semantics(
-                  label: 'used to remove overlays tray',
-                  identifier: 'b_collapse_arrow',
-                  container: true,
-                  button: true,
-                  child: IconButton(
-                    tooltip: 'Close indicators',
-                    icon: const Icon(Icons.keyboard_arrow_down),
-                    onPressed: widget.onClose,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(
-            height: 40,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
-              children: [
-                _FilterChip(
-                  label: 'All',
-                  selected: !_activeOnly && _category == null,
-                  onTap: () => _show(() {
-                    _activeOnly = false;
-                    _category = null;
-                  }),
-                ),
-                _FilterChip(
-                  label: 'Active ($activeCount)',
-                  selected: _activeOnly,
-                  onTap: () => _show(() {
-                    _activeOnly = true;
-                    _category = null;
-                  }),
-                ),
-                for (final c in OverlayCategory.values)
-                  _FilterChip(
-                    label: c.label,
-                    selected: !_activeOnly && _category == c,
-                    onTap: () => _show(() {
-                      _activeOnly = false;
-                      _category = c;
-                    }),
-                  ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: entries.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Text(
-                        _query.trim().isNotEmpty
-                            ? 'No indicators match'
-                            : 'No indicators are switched on',
-                        style: const TextStyle(color: appTextSecondary),
+                    Semantics(
+                      label: 'used to remove overlays tray',
+                      identifier: 'b_collapse_arrow',
+                      container: true,
+                      button: true,
+                      child: IconButton(
+                        tooltip: 'Close indicators',
+                        icon: const Icon(Icons.keyboard_arrow_down),
+                        onPressed: widget.onClose,
                       ),
                     ),
-                  )
-                : ListView.builder(
-                    controller: _scroll,
-                    keyboardDismissBehavior:
-                        ScrollViewKeyboardDismissBehavior.onDrag,
-                    padding: const EdgeInsets.only(bottom: 8),
-                    itemCount: entries.length,
-                    itemBuilder: (context, i) {
-                      final e = entries[i];
-                      if (e is OverlayCategory) {
-                        return Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-                          child: Text(
-                            e.label.toUpperCase(),
-                            style: const TextStyle(
-                              color: appTextSecondary,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.8,
+                  ],
+                ),
+              ),
+            ),
+            MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.3,
+              child: SizedBox(
+                height: 40,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+                  children: [
+                    _FilterChip(
+                      label: 'All',
+                      selected: !_activeOnly && _category == null,
+                      onTap: () => _show(() {
+                        _activeOnly = false;
+                        _category = null;
+                      }),
+                    ),
+                    _FilterChip(
+                      label: 'Active ($activeCount)',
+                      selected: _activeOnly,
+                      onTap: () => _show(() {
+                        _activeOnly = true;
+                        _category = null;
+                      }),
+                    ),
+                    for (final c in OverlayCategory.values)
+                      _FilterChip(
+                        label: c.label,
+                        selected: !_activeOnly && _category == c,
+                        onTap: () => _show(() {
+                          _activeOnly = false;
+                          _category = c;
+                        }),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: entries.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(
+                          _query.trim().isNotEmpty
+                              ? 'No indicators match'
+                              : 'No indicators are switched on',
+                          style: const TextStyle(color: appTextSecondary),
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      controller: _scroll,
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      padding: const EdgeInsets.only(bottom: 8),
+                      itemCount: entries.length,
+                      itemBuilder: (context, i) {
+                        final e = entries[i];
+                        if (e is OverlayCategory) {
+                          return Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+                            child: Text(
+                              e.label.toUpperCase(),
+                              style: const TextStyle(
+                                color: appTextSecondary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
+                              ),
                             ),
-                          ),
-                        );
-                      }
-                      return _row(e as OverlayDef);
-                    },
-                  ),
-          ),
-        ],
+                          );
+                        }
+                        return _row(e as OverlayDef);
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -560,6 +577,10 @@ class _FilterChip extends StatelessWidget {
   }
 }
 
+/// A setting as typed. Keypads in much of the world offer a comma, not a
+/// full stop, for decimals.
+double? parseParam(String text) => double.tryParse(text.replaceAll(',', '.'));
+
 /// One labelled setting, with the range it accepts underneath.
 class _ParamField extends StatefulWidget {
   final ParamDef def;
@@ -611,7 +632,7 @@ class _ParamFieldState extends State<_ParamField> {
         keyboardType: TextInputType.numberWithOptions(decimal: !def.isInt),
         inputFormatters: [
           FilteringTextInputFormatter.allow(
-            def.isInt ? RegExp(r'[0-9]') : RegExp(r'[0-9.]'),
+            def.isInt ? RegExp(r'[0-9]') : RegExp(r'[0-9.,]'),
           ),
           LengthLimitingTextInputFormatter(6),
         ],
@@ -628,11 +649,11 @@ class _ParamFieldState extends State<_ParamField> {
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
         ),
         onChanged: (text) {
-          final v = double.tryParse(text);
+          final v = parseParam(text);
           if (v != null && v >= def.min && v <= def.max) widget.onChanged(v);
         },
         onSubmitted: (text) {
-          final v = double.tryParse(text);
+          final v = parseParam(text);
           if (v != null) widget.onChanged(v);
           _focus.unfocus();
         },

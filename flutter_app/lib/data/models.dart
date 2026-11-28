@@ -64,6 +64,10 @@ class MarketCoin {
       : sparkline7d.sublist(sparkline7d.length - 24);
 }
 
+/// The sign in front of a price of [symbol]: an index such as ^GSPC is
+/// counted in points, not dollars.
+String priceSign(String symbol) => symbol.startsWith('^') ? '' : '\$';
+
 class PriceAlert {
   final String symbol;
   final String geckoId;

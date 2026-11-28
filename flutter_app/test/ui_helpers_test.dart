@@ -1,4 +1,4 @@
-import 'package:cryptota/ta/overlay_defs.dart';
+import 'package:ta_core/overlay_defs.dart';
 import 'package:cryptota/ui/overlay_drawer.dart';
 import 'package:cryptota/ui/theme.dart';
 import 'package:flutter_test/flutter_test.dart';

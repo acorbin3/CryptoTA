@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../data/app_state.dart';
-import '../ta/candle.dart';
-import '../ta/overlay_defs.dart';
+import 'package:ta_core/candle.dart';
+import 'package:ta_core/overlay_defs.dart';
 import 'viewport.dart';
 
 const double axisWidth = 62;

@@ -26,6 +26,32 @@ String plainPrice(double v) {
   return s;
 }
 
+/// The price a person typed, or null if it is not a usable alert price.
+///
+/// Much of the world writes decimals with a comma, and the number keypad
+/// there has no full stop at all: "358,54" must work. A comma is read as a
+/// thousands separator only where it can be nothing else ("1,234.50",
+/// "1,234,567", "1,234").
+double? parseAlertPrice(String input) {
+  var s = input.replaceAll(RegExp(r'[\s$]'), '');
+  if (s.isEmpty || !RegExp(r'^[0-9.,]+$').hasMatch(s)) return null;
+  final commas = ','.allMatches(s).length;
+  if (commas > 0) {
+    final thousands = RegExp(r'^[1-9][0-9]{0,2}(,[0-9]{3})+(\.[0-9]*)?$');
+    if (s.contains('.') || commas > 1) {
+      if (!thousands.hasMatch(s)) return null;
+      s = s.replaceAll(',', '');
+    } else if (thousands.hasMatch(s)) {
+      s = s.replaceAll(',', '');
+    } else {
+      s = s.replaceFirst(',', '.');
+    }
+  }
+  final v = double.tryParse(s);
+  if (v == null || !v.isFinite || v <= 0 || v > maxAlertPrice) return null;
+  return v;
+}
+
 /// Opens this app's page in the Settings app (iOS).
 Future<void> openNotificationSettings() async {
   try {
@@ -49,23 +75,22 @@ Future<void> showAlertDialog(
   );
   final messenger = ScaffoldMessenger.of(context);
 
+  String? error;
+  void Function(void Function())? refresh;
+
   Future<void> save(BuildContext dialogContext, bool above) async {
-    final threshold = double.tryParse(controller.text.trim());
-    if (!closeDialog(dialogContext)) return;
-    if (threshold == null ||
-        !threshold.isFinite ||
-        threshold <= 0 ||
-        threshold > maxAlertPrice) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Enter a valid price')),
-      );
+    final threshold = parseAlertPrice(controller.text);
+    if (threshold == null) {
+      // stay open: closing would throw away what was typed
+      refresh?.call(() => error = 'Enter a valid price');
       return;
     }
+    if (!closeDialog(dialogContext)) return;
     final allowed = await state.addAlert(
       PriceAlert(symbol, geckoId, above, threshold),
     );
     final what =
-        '$symbol ${above ? 'above' : 'below'} \$${plainPrice(threshold)}';
+        '$symbol ${above ? 'above' : 'below'} ${priceSign(symbol)}${plainPrice(threshold)}';
     if (allowed) {
       messenger.showSnackBar(SnackBar(content: Text('Alert set: $what')));
       return;
@@ -98,19 +123,30 @@ Future<void> showAlertDialog(
             usdPrice == null
                 ? 'Notify me when $symbol goes above or below:'
                 : 'Notify me when $symbol '
-                      '(now \$${formatPrice(usdPrice)}) goes above or below:',
+                      '(now ${priceSign(symbol)}${formatPrice(usdPrice)}) goes above or below:',
           ),
           const SizedBox(height: 8),
-          Semantics(
-            identifier: 'et_alert_price',
-            child: TextField(
-              controller: controller,
-              autofocus: usdPrice == null,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(prefixText: '\$ '),
-            ),
+          StatefulBuilder(
+            builder: (context, setState) {
+              refresh = setState;
+              return Semantics(
+                identifier: 'et_alert_price',
+                child: TextField(
+                  controller: controller,
+                  autofocus: usdPrice == null,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  onChanged: (_) {
+                    if (error != null) setState(() => error = null);
+                  },
+                  decoration: InputDecoration(
+                    prefixText: symbol.startsWith('^') ? null : '\$ ',
+                    errorText: error,
+                  ),
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -182,7 +218,7 @@ Future<void> showAlertsList(
                   minLeadingWidth: 20,
                   title: Text(
                     '${alert.symbol} ${alert.above ? 'above' : 'below'} '
-                    '\$${plainPrice(alert.threshold)}',
+                    '${priceSign(alert.symbol)}${plainPrice(alert.threshold)}',
                     style: const TextStyle(fontSize: 15),
                   ),
                   trailing: IconButton(

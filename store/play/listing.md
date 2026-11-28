@@ -31,4 +31,4 @@ You don't need an account. The app has no ads, and your settings, favourites and
 
 Market data is provided by Coinbase and CoinGecko.
 
-Crypto-TA is an information tool. It does not provide financial advice and does not buy, sell or hold any assets. Backtests use past prices, exclude fees, and do not predict future results.
+Crypto-TA is an information tool. It does not provide financial advice and does not buy, sell or hold any assets. Backtests use past prices and do not predict future results.

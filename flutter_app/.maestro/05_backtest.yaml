@@ -12,6 +12,16 @@ name: "Run the backtest scoreboard and show trades"
 - assertVisible: ".*RSI 30/70.*"
 - assertVisible: ".*MACD signal cross.*"
 - takeScreenshot: shots/05_backtest_scoreboard
+- assertVisible: "Fee per buy or sell"
+- tapOn: { id: "dd_backtest_fee" }
+- tapOn: "0.5%"
+- assertVisible: ".*with a 0.5% fee on every buy and sell.*next candle's open.*"
+- takeScreenshot: shots/05_backtest_fee
+- tapOn: { id: "dd_backtest_fee" }
+- tapOn: "No fee"
+- assertVisible: ".*without fees.*"
+- tapOn: { id: "dd_backtest_fee" }
+- tapOn: "0.1%"
 - tapOn: ".*MACD signal cross.*"
 - assertVisible: ".*Strategy profit.*"
 - takeScreenshot: shots/05_backtest_detail

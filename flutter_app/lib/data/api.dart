@@ -7,7 +7,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
-import '../ta/candle.dart';
+import 'package:ta_core/candle.dart';
 import 'candles.dart';
 import 'models.dart';
 

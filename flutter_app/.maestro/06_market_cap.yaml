@@ -32,6 +32,9 @@ name: "Markets: list, details, price alert, favorites, jump to chart"
 - tapOn: "Below"
 - assertVisible: "Enter a valid price"
 - takeScreenshot: shots/06_alert_invalid
+# a bad price keeps the dialog open, so nothing typed is lost
+- assertVisible: "Price alert for .*"
+- tapOn: "Cancel"
 - tapOn: { id: "iv_favorite", index: 1 }
 - takeScreenshot: shots/06_markets_favorited
 - longPressOn: "Bitcoin"

@@ -1,19 +1,20 @@
-/// Technical-analysis math, ported from the vendored ta4j 0.9 that the Android
-/// app uses (`app/src/main/java/org/ta4j/core`) and wired the way
-/// `TechnicalAnalysis.kt` wires it.
+/// Technical-analysis math. It started as a port of the ta4j 0.9 vendored in
+/// the old Android app; the indicators that ta4j has since corrected (ATR,
+/// ADX, RSI, Fisher, Parabolic SAR, Ichimoku, Random Walk Index, close
+/// location value) follow the corrected, textbook definitions instead, so
+/// they agree with other charting tools.
 ///
 /// Series are plain `List<double>` with one slot per candle. `double.nan`
 /// plays the role of ta4j's `Decimal.NaN`: it propagates through arithmetic,
 /// every comparison against it is false, and dividing by zero yields it
 /// (ta4j never produces infinities). [computeOverlay] turns NaN into `null`.
 ///
-/// Early-index behaviour is ta4j's, not the textbook's: an SMA averages a
-/// partial window, an EMA is that partial SMA until its window is full, ATR
-/// and ADX start at 1, and so on. Nothing is blanked for being "unstable".
+/// Early-index behaviour: an SMA averages a partial window, an EMA is that
+/// partial SMA until its window is full, and Wilder-smoothed series ([rma])
+/// do the same. Nothing is blanked for being "unstable".
 library;
 
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'candle.dart';
 import 'overlay_defs.dart';
@@ -167,25 +168,47 @@ List<double> _cumulated(
   return out;
 }
 
-/// ta4j 0.9 `RSIIndicator`: built on plain windowed average gain/loss (not
-/// Wilder smoothing). Index 0 is 0; no losses in the window gives 100.
-List<double> rsi(List<double> src, int timeFrame) {
-  final gains = _cumulated(src, timeFrame, gains: true);
-  final losses = _cumulated(src, timeFrame, gains: false);
+/// Wilder's smoothing (TradingView's `rma`): the plain average of what there
+/// is until the window is full, then `prev + (x - prev) / timeFrame`.
+List<double> rma(List<double> src, int timeFrame) {
   final out = _filled(src.length);
+  var sum = 0.0;
   for (var i = 0; i < src.length; i++) {
-    if (i == 0) {
-      out[i] = 0;
-      continue;
+    if (i < timeFrame) {
+      sum += src[i];
+      out[i] = sum / (i + 1);
+    } else {
+      out[i] = _div(
+        out[i - 1] * (timeFrame - 1) + src[i],
+        timeFrame.toDouble(),
+      );
     }
-    final real = math.min(timeFrame, i + 1).toDouble();
-    final avgLoss = _div(losses[i], real);
-    if (avgLoss == 0) {
-      out[i] = 100;
-      continue;
+  }
+  return out;
+}
+
+/// Wilder's RSI: average gain and loss smoothed with [rma], seeded with the
+/// plain average of the first [timeFrame] changes. A series that has not
+/// moved at all reads 50; one with no losses reads 100.
+List<double> rsi(List<double> src, int timeFrame) {
+  final n = src.length;
+  final out = _filled(n);
+  if (n == 0) return out;
+  final gains = <double>[], losses = <double>[];
+  for (var i = 1; i < n; i++) {
+    final change = src[i] - src[i - 1];
+    gains.add(change > 0 ? change : 0);
+    losses.add(change < 0 ? -change : 0);
+  }
+  final avgGain = rma(gains, timeFrame), avgLoss = rma(losses, timeFrame);
+  out[0] = 50;
+  for (var i = 1; i < n; i++) {
+    final gain = avgGain[i - 1], loss = avgLoss[i - 1];
+    if (loss == 0) {
+      out[i] = gain == 0 ? 50 : 100;
+    } else {
+      out[i] = 100 - _div(100, 1 + _div(gain, loss));
     }
-    final rs = _div(_div(gains[i], real), avgLoss);
-    out[i] = 100 - _div(100, 1 + rs);
   }
   return out;
 }
@@ -295,60 +318,32 @@ List<double> _trueRange(List<Candle> c) {
   ];
 }
 
-/// ta4j `AverageTrueRangeIndicator`: starts at 1, then Wilder smoothing.
-List<double> _atr(List<Candle> c, int timeFrame) {
-  final tr = _trueRange(c);
-  final out = _filled(c.length);
-  for (var i = 0; i < c.length; i++) {
-    out[i] = i == 0
-        ? 1
-        : _div(out[i - 1] * (timeFrame - 1) + tr[i], timeFrame.toDouble());
-  }
-  return out;
-}
+/// Average true range: Wilder's smoothing of the true range.
+List<double> atr(List<Candle> c, int timeFrame) =>
+    rma(_trueRange(c), timeFrame);
 
-/// ta4j `AverageDirectionalMovementUp/DownIndicator`: starts at 1.
-List<double> _avgDirectionalMovement(
-  List<Candle> c,
-  int timeFrame, {
-  required bool up,
-}) {
-  final out = _filled(c.length);
-  final tf = timeFrame.toDouble();
-  for (var i = 0; i < c.length; i++) {
-    if (i == 0) {
-      out[i] = 1;
-      continue;
-    }
-    final prevHigh = c[i - 1].high, high = c[i].high;
-    final prevLow = c[i - 1].low, low = c[i].low;
-    double dm;
-    if (up) {
-      if ((high < prevHigh && low > prevLow) ||
-          prevLow - low == high - prevHigh) {
-        dm = 0;
-      } else if (high - prevHigh > prevLow - low) {
-        dm = high - prevHigh;
-      } else {
-        dm = 0;
-      }
-    } else {
-      if ((prevHigh >= high && prevLow <= low) ||
-          high - prevHigh >= prevLow - low) {
-        dm = 0;
-      } else {
-        dm = prevLow - low;
-      }
-    }
-    out[i] = _div(out[i - 1] * (timeFrame - 1), tf) + _div(dm, tf);
-  }
-  return out;
-}
+/// Wilder's directional movement: the part of today's range that lies above
+/// yesterday's high ([up]) or below yesterday's low, whichever is larger.
+List<double> _directionalMovement(List<Candle> c, {required bool up}) => [
+  for (var i = 0; i < c.length; i++)
+    if (i == 0)
+      0
+    else
+      () {
+        final upMove = c[i].high - c[i - 1].high;
+        final downMove = c[i - 1].low - c[i].low;
+        if (up) return upMove > downMove && upMove > 0 ? upMove : 0.0;
+        return downMove > upMove && downMove > 0 ? downMove : 0.0;
+      }(),
+];
 
-/// ta4j `CloseLocationValueIndicator` (NaN on a zero-range candle).
+/// Where the close sits in the candle's range, −1 (at the low) to +1 (at the
+/// high). A candle with no range counts as 0, so it adds no money flow.
 List<double> _closeLocationValue(List<Candle> c) => [
   for (final x in c)
-    _div((x.close - x.low) - (x.high - x.close), x.high - x.low),
+    x.high == x.low
+        ? 0
+        : _div((x.close - x.low) - (x.high - x.close), x.high - x.low),
 ];
 
 List<double> _roc(List<double> src, int timeFrame) {
@@ -378,14 +373,6 @@ List<double> _vwap(List<Candle> c, int timeFrame) {
     out[index] = _div(tpv, vol);
   }
   return out;
-}
-
-final Float32List _f32 = Float32List(1);
-
-/// Kotlin's `Double.toFloat()`.
-double _toFloat(double v) {
-  _f32[0] = v;
-  return _f32[0];
 }
 
 // ---------------------------------------------------------------------------
@@ -548,27 +535,18 @@ List<_Line> _compute(
 
     case OverlayKind.averageDirectionalIndex:
       final tf = pi(0);
-      final atr = _atr(c, tf);
-      final up = _avgDirectionalMovement(c, tf, up: true);
-      final down = _avgDirectionalMovement(c, tf, up: false);
-      final adx = _filled(n);
-      for (var i = 0; i < n; i++) {
-        if (i == 0) {
-          adx[i] = 1;
-          continue;
-        }
-        final dup = _div(up[i], atr[i]);
-        final ddown = _div(down[i], atr[i]);
-        final dx = _div((dup - ddown).abs(), dup + ddown) * 100;
-        adx[i] =
-            _div(adx[i - 1] * (tf - 1), tf.toDouble()) +
-            _div(dx, tf.toDouble());
-      }
-      return [
-        _Line(adx),
-        _Line(_zip(down, atr, (a, b) => _div(a, b) * 100)),
-        _Line(_zip(up, atr, (a, b) => _div(a, b) * 100)),
-      ];
+      final range = atr(c, tf);
+      final up = rma(_directionalMovement(c, up: true), tf);
+      final down = rma(_directionalMovement(c, up: false), tf);
+      // a market that has not moved has no direction: 0, not NaN
+      double di(double dm, double tr) => tr == 0 ? 0 : _div(dm, tr) * 100;
+      final plus = _zip(up, range, di), minus = _zip(down, range, di);
+      final dx = _zip(
+        plus,
+        minus,
+        (p, m) => p + m == 0 ? 0 : _div((p - m).abs(), p + m) * 100,
+      );
+      return [_Line(rma(dx, tf)), _Line(minus), _Line(plus)];
 
     case OverlayKind.accumulationDistribution:
       final clv = _closeLocationValue(c);
@@ -579,8 +557,7 @@ List<_Line> _compute(
       return one(out);
 
     case OverlayKind.awesomeOscillator:
-      // The app feeds it the close price, not the median price.
-      final src = close();
+      final src = [for (final x in c) (x.high + x.low) / 2];
       return one(_zip(sma(src, pi(0)), sma(src, pi(1)), (a, b) => a - b));
 
     case OverlayKind.aroonUpDown:
@@ -636,12 +613,10 @@ List<_Line> _compute(
       return one(out);
 
     case OverlayKind.coppockCurve:
-      // Overlay.kt points timeFrame, timeFrame2 and timeFrame3 all at value
-      // slot 0, so the Android app passes the first parameter (Long RoC) for
-      // all three of long RoC, short RoC and WMA. Mirrored here.
       final src = close();
-      final tf = pi(0);
-      return one(wma(_zip(_roc(src, tf), _roc(src, tf), (a, b) => a + b), tf));
+      return one(
+        wma(_zip(_roc(src, pi(0)), _roc(src, pi(1)), (a, b) => a + b), pi(2)),
+      );
 
     case OverlayKind.dpo:
       final tf = pi(0);
@@ -657,17 +632,14 @@ List<_Line> _compute(
       return one(_fisher(c, pi(0)));
 
     case OverlayKind.massIndex:
-      // Same slot mix-up as Coppock: Overlay.kt maps both timeFrame and
-      // timeFrame2 to value slot 0, so the app uses the first parameter for
-      // both the EMA length and the summing window.
-      final tf = pi(0);
+      final emaTf = pi(0), window = pi(1);
       final range = [for (final x in c) x.high - x.low];
-      final single = ema(range, tf);
-      final dbl = ema(single, tf);
+      final single = ema(range, emaTf);
+      final dbl = ema(single, emaTf);
       final out = _filled(n);
       for (var index = 0; index < n; index++) {
         var sum = 0.0;
-        for (var i = math.max(0, index - tf + 1); i <= index; i++) {
+        for (var i = math.max(0, index - window + 1); i <= index; i++) {
           sum += _div(single[i], dbl[i]);
         }
         out[index] = sum;
@@ -675,24 +647,9 @@ List<_Line> _compute(
       return one(out);
 
     case OverlayKind.randomWalkIndex:
-      final tfHigh = pi(0), tfLow = pi(1);
-      final atrHigh = _atr(c, tfHigh), atrLow = _atr(c, tfLow);
-      final sqrtHigh = math.sqrt(tfHigh), sqrtLow = math.sqrt(tfLow);
       return [
-        _Line([
-          for (var i = 0; i < n; i++)
-            _div(
-              c[i].high - c[math.max(0, i - tfHigh)].low,
-              atrHigh[i] * sqrtHigh,
-            ),
-        ]),
-        _Line([
-          for (var i = 0; i < n; i++)
-            _div(
-              c[math.max(0, i - tfLow)].high - c[i].low,
-              atrLow[i] * sqrtLow,
-            ),
-        ]),
+        _Line(_randomWalk(c, pi(0), high: true)),
+        _Line(_randomWalk(c, pi(1), high: false)),
       ];
 
     case OverlayKind.ppo:
@@ -900,13 +857,13 @@ List<_Line> _compute(
     case OverlayKind.chandelierExitLong:
       final tf = pi(0);
       return one(
-        _zip(_highest(highPrices(c), tf), _atr(c, tf), (h, a) => h - a * p(1)),
+        _zip(_highest(highPrices(c), tf), atr(c, tf), (h, a) => h - a * p(1)),
       );
 
     case OverlayKind.chandelierExitShort:
       final tf = pi(0);
       return one(
-        _zip(_lowest(lowPrices(c), tf), _atr(c, tf), (l, a) => l + a * p(1)),
+        _zip(_lowest(lowPrices(c), tf), atr(c, tf), (l, a) => l + a * p(1)),
       );
 
     case OverlayKind.exponentialMa:
@@ -952,23 +909,12 @@ List<_Line> _compute(
       final tf = pi(0);
       final ratio = pi(1).toDouble();
       final middle = ema(close(), tf);
-      final atr = _atr(c, tf);
-      final m = _filled(n), u = _filled(n), l = _filled(n);
-      for (var i = 0; i < n; i++) {
-        final upper = middle[i] + ratio * atr[i];
-        final lower = middle[i] - ratio * atr[i];
-        // The app only draws a bar when both bands sit within 5% of the
-        // middle, judged on the float values it hands to the chart.
-        final fu = _toFloat(upper), fm = _toFloat(middle[i]);
-        final fl = _toFloat(lower);
-        if (_toFloat(fm / fl).abs() <= 1.05 &&
-            _toFloat(fu / fm).abs() <= 1.05) {
-          m[i] = middle[i];
-          u[i] = upper;
-          l[i] = lower;
-        }
-      }
-      return [_Line(m), _Line(u), _Line(l)];
+      final range = atr(c, tf);
+      return [
+        _Line(middle),
+        _Line(_zip(middle, range, (m, a) => m + ratio * a)),
+        _Line(_zip(middle, range, (m, a) => m - ratio * a)),
+      ];
 
     case OverlayKind.vwap:
       return one(_vwap(c, pi(0)));
@@ -1002,7 +948,109 @@ List<_Line> _compute(
         }
       }
       return one(out);
+
+    case OverlayKind.averageTrueRange:
+      return one(atr(c, pi(0)));
+
+    case OverlayKind.superTrend:
+      return _superTrend(c, pi(0), p(1));
+
+    case OverlayKind.donchianChannel:
+      final tf = pi(0);
+      final upper = _highest(highPrices(c), tf);
+      final lower = _lowest(lowPrices(c), tf);
+      return [
+        _Line(_zip(upper, lower, (u, l) => (u + l) / 2)),
+        _Line(upper),
+        _Line(lower),
+      ];
+
+    case OverlayKind.moneyFlowIndex:
+      final tf = pi(0);
+      final tp = typicalPrices(c);
+      final out = _filled(n);
+      for (var index = 0; index < n; index++) {
+        var up = 0.0, down = 0.0;
+        for (var i = math.max(1, index - tf + 1); i <= index; i++) {
+          final flow = tp[i] * c[i].volume;
+          if (tp[i] > tp[i - 1]) {
+            up += flow;
+          } else if (tp[i] < tp[i - 1]) {
+            down += flow;
+          }
+        }
+        out[index] = up + down == 0 ? 50 : _div(up, up + down) * 100;
+      }
+      return one(out);
+
+    case OverlayKind.stochasticRsi:
+      final strength = rsi(close(), pi(0));
+      final hh = _highest(strength, pi(1));
+      final ll = _lowest(strength, pi(1));
+      final k = sma([
+        for (var i = 0; i < n; i++)
+          hh[i] == ll[i]
+              ? 50.0
+              : _div(strength[i] - ll[i], hh[i] - ll[i]) * 100,
+      ], pi(2));
+      return [_Line(k), _Line(sma(k, pi(3)))];
   }
+}
+
+/// SuperTrend: a stop that trails the price by [multiplier] average true
+/// ranges and flips sides when the close breaks through it. Returned as two
+/// lines so each side keeps its own colour: the stop while the trend is up
+/// (below the price), then the stop while it is down (above the price).
+List<_Line> _superTrend(List<Candle> c, int timeFrame, double multiplier) {
+  final n = c.length;
+  final range = atr(c, timeFrame);
+  final up = _filled(n), down = _filled(n);
+  var upper = _nan, lower = _nan;
+  var upTrend = true;
+  for (var i = 0; i < n; i++) {
+    final mid = (c[i].high + c[i].low) / 2;
+    final basicUpper = mid + multiplier * range[i];
+    final basicLower = mid - multiplier * range[i];
+    if (i == 0 || upper.isNaN || lower.isNaN) {
+      upper = basicUpper;
+      lower = basicLower;
+    } else {
+      final prevClose = c[i - 1].close;
+      // a band only moves towards the price, until the price closes past it
+      if (basicUpper < upper || prevClose > upper) upper = basicUpper;
+      if (basicLower > lower || prevClose < lower) lower = basicLower;
+      if (upTrend && c[i].close < lower) {
+        upTrend = false;
+      } else if (!upTrend && c[i].close > upper) {
+        upTrend = true;
+      }
+    }
+    if (upTrend) {
+      up[i] = lower;
+    } else {
+      down[i] = upper;
+    }
+  }
+  return [_Line(up), _Line(down)];
+}
+
+/// Random Walk Index (Poulos): the largest move over the last 2 to
+/// [timeFrame] candles, measured in units of what a random walk of that
+/// length would be expected to cover (average true range x sqrt(length)).
+List<double> _randomWalk(List<Candle> c, int timeFrame, {required bool high}) {
+  final n = c.length;
+  final out = _filled(n);
+  for (var len = 2; len <= math.max(2, timeFrame); len++) {
+    final range = atr(c, len);
+    final root = math.sqrt(len);
+    for (var i = len - 1; i < n; i++) {
+      final back = i - len + 1;
+      final move = high ? c[i].high - c[back].low : c[back].high - c[i].low;
+      final value = _div(move, range[i] * root);
+      if (!value.isNaN && (out[i].isNaN || value > out[i])) out[i] = value;
+    }
+  }
+  return out;
 }
 
 List<double> _aroon(List<Candle> c, int timeFrame, {required bool up}) {
@@ -1025,9 +1073,9 @@ List<double> _aroon(List<Candle> c, int timeFrame, {required bool up}) {
   return out;
 }
 
-/// ta4j `FisherIndicator(close, timeFrame)` with its defaults (alpha 0.33,
-/// beta 0.67), including the vendored formula's use of
-/// `min(periodHigh, periodLow)` as the divisor.
+/// Ehlers' Fisher Transform of the median price: where the price sits in its
+/// [timeFrame] high-low range, smoothed (0.33 / 0.67) and passed through
+/// `0.5 * ln((1 + x) / (1 - x))`, then averaged with the previous value.
 List<double> _fisher(List<Candle> c, int timeFrame) {
   final n = c.length;
   final periodHigh = _highest(highPrices(c), timeFrame);
@@ -1040,9 +1088,10 @@ List<double> _fisher(List<Candle> c, int timeFrame) {
       out[i] = 0;
       continue;
     }
-    final first =
-        _div(c[i].close - periodLow[i], _min(periodHigh[i], periodLow[i])) -
-        0.5;
+    final range = periodHigh[i] - periodLow[i];
+    final median = (c[i].high + c[i].low) / 2;
+    // no range means no position in it: treat as the middle
+    final first = range == 0 ? 0.0 : _div(median - periodLow[i], range) - 0.5;
     var value = 0.33 * 2 * first + 0.67 * intermediate[i - 1];
     if (value > 0.999) {
       value = 0.999;
@@ -1109,7 +1158,7 @@ List<_Line> _ichimoku(
       _Line(_filled(n), laggingPeriod),
       _Line(_filled(n)),
       _Line(_filled(n)),
-      _Line(_filled(n), -leadingPeriod),
+      _Line(_filled(n), -laggingPeriod),
     ];
   }
   final highs = highPrices(c), lows = lowPrices(c);
@@ -1123,79 +1172,58 @@ List<_Line> _ichimoku(
     _Line(midpoint(leadingPeriod), laggingPeriod),
     _Line(conversion),
     _Line(base),
-    // Chikou span: only from leadingPeriod on, drawn leadingPeriod back.
+    // Chikou span: the close, drawn laggingPeriod candles back.
     _Line([
-      for (var j = 0; j < n; j++)
-        j >= leadingPeriod ? c[math.max(0, j - laggingPeriod)].close : _nan,
-    ], -leadingPeriod),
+      for (var j = 0; j < n; j++) j >= laggingPeriod ? c[j].close : _nan,
+    ], -laggingPeriod),
   ];
 }
 
-/// ta4j `ParabolicSarIndicator(series, aF, maxA)` (increment fixed at 0.02),
-/// evaluated in index order as the app does.
+/// Wilder's Parabolic SAR. The acceleration starts at [start], grows by 0.02
+/// each time the trend makes a new extreme, and is capped at [maxA]. The stop
+/// is never allowed inside the range of the previous two candles, and on a
+/// reversal it jumps to the extreme of the trend that just ended.
 List<double> _parabolicSar(List<Candle> c, double start, double maxA) {
   const increment = 0.02;
   final n = c.length;
-  final highs = highPrices(c), lows = lowPrices(c);
   final out = _filled(n);
+  if (n < 2) return out;
+  var upTrend = c[1].close >= c[0].close;
+  var sar = upTrend
+      ? math.min(c[0].low, c[1].low)
+      : math.max(c[0].high, c[1].high);
+  var extreme = upTrend
+      ? math.max(c[0].high, c[1].high)
+      : math.min(c[0].low, c[1].low);
   var acceleration = start;
-  var upTrend = false;
-  var startTrendIndex = 0;
-  var extreme = _nan, minMaxExtreme = _nan;
-
-  void incrementAcceleration() {
-    if (acceleration >= maxA) {
-      acceleration = maxA;
-    } else {
-      acceleration = acceleration + increment;
-    }
-  }
-
-  for (var index = 1; index < n; index++) {
-    if (index == 1) {
-      upTrend = c[0].close < c[1].close;
-      final sar = upTrend ? lows[1] : highs[1];
-      extreme = sar;
-      minMaxExtreme = sar;
-      out[1] = sar;
-      continue;
-    }
-    final prior = out[index - 1];
-    double sar;
+  out[1] = sar;
+  for (var i = 2; i < n; i++) {
+    var next = sar + acceleration * (extreme - sar);
     if (upTrend) {
-      sar = prior + acceleration * (extreme - prior);
-      upTrend = lows[index] > sar;
-      if (!upTrend) {
-        sar = minMaxExtreme;
-        startTrendIndex = index;
+      next = math.min(next, math.min(c[i - 1].low, c[i - 2].low));
+      if (c[i].low < next) {
+        upTrend = false;
+        next = math.max(extreme, c[i].high);
+        extreme = c[i].low;
         acceleration = start;
-        extreme = lows[index];
-        minMaxExtreme = extreme;
-      } else {
-        extreme = _highestAt(highs, index - startTrendIndex, index);
-        if (extreme > minMaxExtreme) {
-          incrementAcceleration();
-          minMaxExtreme = extreme;
-        }
+      } else if (c[i].high > extreme) {
+        extreme = c[i].high;
+        acceleration = math.min(acceleration + increment, maxA);
       }
     } else {
-      sar = prior - acceleration * (prior - extreme);
-      upTrend = highs[index] >= sar;
-      if (upTrend) {
-        sar = minMaxExtreme;
+      next = math.max(next, math.max(c[i - 1].high, c[i - 2].high));
+      if (c[i].high > next) {
+        upTrend = true;
+        next = math.min(extreme, c[i].low);
+        extreme = c[i].high;
         acceleration = start;
-        startTrendIndex = index;
-        extreme = highs[index];
-        minMaxExtreme = extreme;
-      } else {
-        extreme = _lowestAt(lows, index - startTrendIndex, index);
-        if (extreme < minMaxExtreme) {
-          incrementAcceleration();
-          minMaxExtreme = extreme;
-        }
+      } else if (c[i].low < extreme) {
+        extreme = c[i].low;
+        acceleration = math.min(acceleration + increment, maxA);
       }
     }
-    out[index] = sar;
+    sar = next;
+    out[i] = sar;
   }
   return out;
 }

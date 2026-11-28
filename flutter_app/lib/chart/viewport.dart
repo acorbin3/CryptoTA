@@ -9,6 +9,10 @@ class ChartViewport extends ChangeNotifier {
   /// Number of candle slots, including empty padding on the right.
   int total = 0;
 
+  /// How many of the slots hold candles; the rest is padding on the right
+  /// for indicators drawn ahead of the price. Zero when not known.
+  int candles = 0;
+
   /// Index of the slot at the left edge (fractional while panning).
   double start = 0;
 
@@ -26,13 +30,25 @@ class ChartViewport extends ChangeNotifier {
   bool pinched = false;
 
   double get _maxVisible => total < minVisible ? minVisible : total.toDouble();
-  double get _maxStart =>
-      (total - visible).clamp(0, double.infinity).toDouble();
+
+  /// The furthest right the view can go. Indicators such as the Ichimoku
+  /// cloud add many empty slots after the last candle; the view never goes
+  /// so far into them that no candle is left on screen.
+  double get _maxStart {
+    var max = total - visible;
+    if (candles > 0) {
+      final keepInView = candles - visible * 0.25;
+      if (keepInView < max) max = keepInView;
+    }
+    return max.clamp(0, double.infinity).toDouble();
+  }
+
   bool get atRightEdge => start >= _maxStart - 0.5;
 
   /// Shows the most recent candles.
-  void reset(int newTotal) {
+  void reset(int newTotal, {int candles = 0}) {
     total = newTotal;
+    this.candles = candles.clamp(0, newTotal);
     visible = defaultVisible.clamp(minVisible, _maxVisible).toDouble();
     start = _maxStart;
     crosshair = null;
@@ -41,12 +57,25 @@ class ChartViewport extends ChangeNotifier {
 
   /// Updates the slot count after a refresh, keeping the view where it was
   /// (or glued to the newest candle if it was already there).
-  void setTotal(int newTotal) {
-    if (newTotal == total) return;
+  void setTotal(int newTotal, {int candles = 0}) {
+    final newCandles = candles.clamp(0, newTotal);
+    if (newTotal == total && newCandles == this.candles) return;
     final glued = atRightEdge;
+    final addedCandles = this.candles > 0 && newCandles > 0
+        ? newCandles - this.candles
+        : null;
     total = newTotal;
+    this.candles = newCandles;
     visible = visible.clamp(minVisible, _maxVisible).toDouble();
-    start = glued ? _maxStart : start.clamp(0, _maxStart).toDouble();
+    if (!glued) {
+      start = start.clamp(0, _maxStart).toDouble();
+    } else if (addedCandles != null) {
+      // follow the newest candle; padding that an indicator added or
+      // removed on the right must not move the candles
+      start = (start + addedCandles).clamp(0, _maxStart).toDouble();
+    } else {
+      start = _maxStart;
+    }
     if (crosshair != null && crosshair! >= total) crosshair = null;
     notifyListeners();
   }
@@ -55,6 +84,7 @@ class ChartViewport extends ChangeNotifier {
   /// candles in view.
   void shiftBy(int added, int newTotal) {
     total = newTotal;
+    if (candles > 0) candles = (candles + added).clamp(0, newTotal);
     start = (start + added).clamp(0, _maxStart).toDouble();
     if (crosshair != null) crosshair = (crosshair! + added).clamp(0, total - 1);
     notifyListeners();

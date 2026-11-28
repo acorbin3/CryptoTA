@@ -4,7 +4,7 @@ import 'package:cryptota/chart/chart_views.dart';
 import 'package:cryptota/chart/painters.dart';
 import 'package:cryptota/data/app_state.dart';
 import 'package:cryptota/main.dart' as app;
-import 'package:cryptota/ta/overlay_defs.dart';
+import 'package:ta_core/overlay_defs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';

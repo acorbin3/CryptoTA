@@ -18,15 +18,33 @@ class PriceAlertStore {
     await prefs.reload();
     final json = prefs.getString(_alertsKey);
     if (json == null) return [];
+    return parseAlerts(json);
+  }
+
+  /// Reads saved alerts, skipping any entry that cannot be read. One damaged
+  /// entry must not cost the user every other alert.
+  static List<PriceAlert> parseAlerts(String json) {
+    final Object? decoded;
     try {
-      return [
-        for (final e in jsonDecode(json) as List)
-          PriceAlert.fromJson(e as Map<String, dynamic>),
-      ];
+      decoded = jsonDecode(json);
     } catch (_) {
       return [];
     }
+    if (decoded is! List) return [];
+    final out = <PriceAlert>[];
+    for (final e in decoded) {
+      try {
+        final alert = PriceAlert.fromJson((e as Map).cast<String, dynamic>());
+        if (alert.threshold.isFinite && alert.threshold > 0) out.add(alert);
+      } catch (_) {}
+    }
+    return out;
   }
+
+  static bool same(PriceAlert a, PriceAlert b) =>
+      a.geckoId == b.geckoId &&
+      a.above == b.above &&
+      a.threshold == b.threshold;
 
   static Future<void> save(List<PriceAlert> alerts) async {
     final prefs = await SharedPreferences.getInstance();
@@ -38,6 +56,7 @@ class PriceAlertStore {
 
   static Future<void> add(PriceAlert alert) async {
     final alerts = await load();
+    if (alerts.any((a) => same(a, alert))) return; // already set
     alerts.add(alert);
     await save(alerts);
   }
@@ -46,12 +65,7 @@ class PriceAlertStore {
   /// (a background check may already have fired and removed it).
   static Future<void> remove(PriceAlert alert) async {
     final alerts = await load();
-    final i = alerts.indexWhere(
-      (a) =>
-          a.geckoId == alert.geckoId &&
-          a.above == alert.above &&
-          a.threshold == alert.threshold,
-    );
+    final i = alerts.indexWhere((a) => same(a, alert));
     if (i < 0) return;
     alerts.removeAt(i);
     await save(alerts);
@@ -130,33 +144,72 @@ Future<bool> notificationsAllowed() async {
 /// notification and are removed (one-shot alerts). Returns false when prices
 /// could not be fetched.
 Future<bool> checkPriceAlerts() async {
+  if (_checkingAlerts) return true;
+  _checkingAlerts = true;
+  try {
+    return await _checkPriceAlerts();
+  } finally {
+    _checkingAlerts = false;
+  }
+}
+
+var _checkingAlerts = false;
+
+/// A dollar amount for a notification: cents for ordinary prices, more
+/// decimals only for prices under a dollar. Feeds deliver prices such as
+/// 358.5400085449219, which must not reach the user as they are.
+String alertMoney(double v) {
+  if (v.abs() >= 1) return v.toStringAsFixed(2);
+  final s = v.toStringAsFixed(6).replaceFirst(RegExp(r'0+$'), '');
+  return s.endsWith('.') ? '${s}00' : s;
+}
+
+/// Title and body of the notification for [alert] firing at [price].
+(String, String) alertNotificationText(PriceAlert alert, double price) => (
+  '${alert.symbol} is ${alert.above ? 'above' : 'below'} '
+      '${priceSign(alert.symbol)}${alertMoney(alert.threshold)}',
+  '${alert.symbol} is now ${priceSign(alert.symbol)}${alertMoney(price)}',
+);
+
+/// Which of [alerts] have fired at [prices] (id -> usd price). An alert with
+/// no usable price has not fired.
+List<PriceAlert> triggeredAlerts(
+  List<PriceAlert> alerts,
+  Map<String, Map<String, double>> prices,
+) {
+  final out = <PriceAlert>[];
+  for (final alert in alerts) {
+    final price = prices[alert.geckoId]?['usd'];
+    if (price == null || !price.isFinite || price <= 0) continue;
+    if (alert.above ? price >= alert.threshold : price <= alert.threshold) {
+      out.add(alert);
+    }
+  }
+  return out;
+}
+
+Future<bool> _checkPriceAlerts() async {
   final alerts = await PriceAlertStore.load();
   if (alerts.isEmpty) return true;
   final ids = {for (final a in alerts) a.geckoId}.toList();
   final prices = await Api.instance.simplePrices(ids, 'usd');
   if (prices.isEmpty) return false;
 
+  final fired = triggeredAlerts(alerts, prices);
+  if (fired.isEmpty) return true;
   await _initNotifications();
-  final remaining = <PriceAlert>[];
-  for (var i = 0; i < alerts.length; i++) {
-    final alert = alerts[i];
-    final price = prices[alert.geckoId]?['usd'];
-    if (price == null) {
-      remaining.add(alert);
-      continue;
-    }
-    final triggered = alert.above
-        ? price >= alert.threshold
-        : price <= alert.threshold;
-    if (!triggered) {
-      remaining.add(alert);
-      continue;
-    }
-    final direction = alert.above ? 'above' : 'below';
+  for (final alert in fired) {
+    final (title, body) = alertNotificationText(
+      alert,
+      prices[alert.geckoId]!['usd']!,
+    );
     await _notifications.show(
-      id: 2000 + i,
-      title: '${alert.symbol} is $direction \$${alert.threshold}',
-      body: '${alert.symbol} is now \$$price',
+      // distinct per alert, so two alerts firing together both show
+      id:
+          2000 +
+          (Object.hash(alert.geckoId, alert.above, alert.threshold) & 0xfffff),
+      title: title,
+      body: body,
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           'price_alerts',
@@ -168,7 +221,14 @@ Future<bool> checkPriceAlerts() async {
       ),
     );
   }
-  await PriceAlertStore.save(remaining);
+  // The user may have added or deleted alerts while prices were loading:
+  // read the list again and take out only the ones that fired.
+  final current = await PriceAlertStore.load();
+  for (final alert in fired) {
+    final i = current.indexWhere((a) => PriceAlertStore.same(a, alert));
+    if (i >= 0) current.removeAt(i);
+  }
+  await PriceAlertStore.save(current);
   return true;
 }
 

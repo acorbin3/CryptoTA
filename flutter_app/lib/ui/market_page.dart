@@ -46,6 +46,14 @@ class _MarketPageState extends State<MarketPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    // rows are a fixed grid of name, sparkline and price
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: _list(),
+    );
+  }
+
+  Widget _list() {
     return ListenableBuilder(
       listenable: state,
       builder: (context, _) {

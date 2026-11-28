@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
 import '../data/app_state.dart';
-import '../ta/candle.dart';
+import 'package:ta_core/candle.dart';
 import 'painters.dart';
 import 'viewport.dart';
 
@@ -87,7 +87,7 @@ class _ChartGesturesState extends State<ChartGestures>
               vp.setCrosshair(_slotAt(d.localPosition.dx));
             },
             onTap: () => vp.setCrosshair(null),
-            onDoubleTap: () => vp.reset(vp.total),
+            onDoubleTap: () => vp.reset(vp.total, candles: vp.candles),
             child: widget.child,
           ),
         );

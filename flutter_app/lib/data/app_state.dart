@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../chart/viewport.dart';
-import '../ta/backtester.dart';
-import '../ta/candle.dart';
-import '../ta/indicators.dart';
-import '../ta/overlay_defs.dart';
+import 'package:ta_core/backtester.dart';
+import 'package:ta_core/candle.dart';
+import 'package:ta_core/indicators.dart';
+import 'package:ta_core/overlay_defs.dart';
 import 'alerts.dart';
 import 'analytics.dart';
 import 'api.dart';
@@ -98,12 +98,19 @@ class AppState extends ChangeNotifier {
   ChartModel model = const ChartModel([], [], [], 2);
   List<(int, int?)>? tradeMarkers;
 
+  /// Percent charged on every simulated buy and sell in a backtest.
+  /// Exchanges charge roughly 0.1% to 0.6%; 0.1% is the low end.
+  static const double defaultBacktestFee = 0.1;
+  static const List<double> backtestFeeChoices = [0, 0.05, 0.1, 0.25, 0.5, 1];
+  double backtestFee = defaultBacktestFee;
+
   int _loadGeneration = 0;
   String? _failedKey;
   int _failedRetries = 0;
   Timer? _retryTimer;
   Timer? _refreshTimer;
   Timer? _pollTimer;
+  Timer? _alertTimer;
   Timer? _recomputeTimer;
   bool _disposedTimers = true;
 
@@ -123,6 +130,10 @@ class AppState extends ChangeNotifier {
     favorites = (_prefs.getStringList('favorite_coins') ?? const []).toSet();
     for (final def in overlayDefs) {
       overlays[def.kind] = _loadOverlay(def);
+    }
+    final savedFee = _prefs.getDouble('backtest_fee');
+    if (savedFee != null && backtestFeeChoices.contains(savedFee)) {
+      backtestFee = savedFee;
     }
 
     coins = await _api.loadCatalogFast();
@@ -186,13 +197,34 @@ class AppState extends ChangeNotifier {
     if (!_disposedTimers) return;
     _disposedTimers = false;
     _refreshTimer = Timer.periodic(const Duration(seconds: 60), (_) {
-      if (!loading && failedText == null) loadChart();
+      // Also after the quick retries have given up: the connection may be
+      // back, and nobody should have to find the Retry button to notice.
+      if (!loading && (failedText == null || chartNeedsRetry)) loadChart();
+      if (marketsNeedRetry) unawaited(loadMarkets());
     });
     _pollTimer = Timer.periodic(
       const Duration(seconds: 30),
       (_) => _pollPrice(),
     );
     _subscribeFeed();
+    // The system runs background checks only now and then, and not at all
+    // while the app is open: check alerts here too.
+    _alertTimer = Timer.periodic(
+      const Duration(seconds: 60),
+      (_) => checkAlertsNow(),
+    );
+    unawaited(checkAlertsNow());
+  }
+
+  /// Fires any alert whose price has been crossed, then re-reads the list.
+  Future<void> checkAlertsNow() async {
+    if (alerts.isEmpty) return;
+    try {
+      await checkPriceAlerts();
+    } catch (e) {
+      debugPrint('Alert check failed: $e');
+    }
+    await refreshAlerts();
   }
 
   /// Stops timers and the live feed (app in background).
@@ -200,6 +232,7 @@ class AppState extends ChangeNotifier {
     _disposedTimers = true;
     _refreshTimer?.cancel();
     _pollTimer?.cancel();
+    _alertTimer?.cancel();
     _feed.stop();
   }
 
@@ -208,6 +241,19 @@ class AppState extends ChangeNotifier {
   /// Shows cached market data at once, then refreshes it unless the cache
   /// is under two minutes old.
   Future<void> loadMarkets({bool force = false}) async {
+    // one retry loop at a time: every return to the app used to start another
+    if (_loadingMarkets) return;
+    _loadingMarkets = true;
+    try {
+      await _loadMarkets(force);
+    } finally {
+      _loadingMarkets = false;
+    }
+  }
+
+  bool _loadingMarkets = false;
+
+  Future<void> _loadMarkets(bool force) async {
     if (markets == null) {
       final cached = await _api.loadMarketsFromCache();
       if (cached != null) {
@@ -436,9 +482,9 @@ class AppState extends ChangeNotifier {
     }
     _rebuildModel();
     if (reset || !hadCandles) {
-      viewport.reset(model.slots);
+      viewport.reset(model.slots, candles: model.candles.length);
     } else {
-      viewport.setTotal(model.slots);
+      viewport.setTotal(model.slots, candles: model.candles.length);
     }
     notifyListeners();
   }
@@ -521,7 +567,7 @@ class AppState extends ChangeNotifier {
       _recomputeTimer ??= Timer(const Duration(milliseconds: 800), () {
         _recomputeTimer = null;
         _rebuildModel();
-        viewport.setTotal(model.slots);
+        viewport.setTotal(model.slots, candles: model.candles.length);
         notifyListeners();
       });
     }
@@ -616,7 +662,7 @@ class AppState extends ChangeNotifier {
     });
     _saveOverlay(kind);
     _rebuildModel();
-    viewport.setTotal(model.slots);
+    viewport.setTotal(model.slots, candles: model.candles.length);
     notifyListeners();
   }
 
@@ -628,7 +674,7 @@ class AppState extends ChangeNotifier {
     _saveOverlay(kind);
     if (overlays[kind]!.selected) {
       _rebuildModel();
-      viewport.setTotal(model.slots);
+      viewport.setTotal(model.slots, candles: model.candles.length);
     }
     notifyListeners();
   }
@@ -689,13 +735,20 @@ class AppState extends ChangeNotifier {
   // -------------------------------------------------------------- backtest
 
   List<BacktestResult> runBacktests() {
-    final results = runAllBacktests(candles);
+    final results = runAllBacktests(candles, feePercent: backtestFee);
     Analytics.log('run_backtest', {
       'pair': pairLabel,
       'interval': interval.label,
       'results': results.length,
+      'fee': backtestFee,
     });
     return results;
+  }
+
+  void setBacktestFee(double percent) {
+    backtestFee = percent;
+    _prefs.setDouble('backtest_fee', percent);
+    notifyListeners();
   }
 
   void showTrades(List<(int, int?)>? trades) {
